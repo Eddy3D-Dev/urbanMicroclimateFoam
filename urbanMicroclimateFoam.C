@@ -55,7 +55,7 @@ Description
 #include "volFields.H"
 #include "surfaceFields.H"
 #include "uniformDimensionedFields.H"
-#include "IOMRFZoneList.H"
+#include "MRFZones.H"
 #include "linear.H"
 
 // Thermo and transport
@@ -104,6 +104,10 @@ int main(int argc, char *argv[])
 {
     #include "setRootCase.H"
     #include "createTime.H"
+    Foam::libs.open("libporousCompressibleRASModels.so");
+    Foam::libs.open("libatmosphericModels.so");
+    Foam::libs.open("libfvConstraints.so");
+    Foam::libs.open("libfvModels.so");
 
     // Read regions from controlDict
     // Format in controlDict:

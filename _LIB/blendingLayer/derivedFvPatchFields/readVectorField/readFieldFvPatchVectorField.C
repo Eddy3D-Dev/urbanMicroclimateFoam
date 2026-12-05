@@ -35,7 +35,7 @@ Foam::readFieldFvPatchVectorField::
 readFieldFvPatchVectorField
 (
     const fvPatch& p,
-    const DimensionedField<vector, volMesh>& iF
+    const DimensionedField<vector, fvMesh>& iF
 )
 :
     fixedValueFvPatchVectorField(p, iF),
@@ -51,8 +51,8 @@ readFieldFvPatchVectorField
 (
     const readFieldFvPatchVectorField& ptf,
     const fvPatch& p,
-    const DimensionedField<vector, volMesh>& iF,
-    const fvPatchFieldMapper& mapper
+    const DimensionedField<vector, fvMesh>& iF,
+    const fieldMapper& mapper
 )
 :
     fixedValueFvPatchVectorField(ptf, p, iF, mapper),
@@ -66,7 +66,7 @@ Foam::readFieldFvPatchVectorField::
 readFieldFvPatchVectorField
 (
     const fvPatch& p,
-    const DimensionedField<vector, volMesh>& iF,
+    const DimensionedField<vector, fvMesh>& iF,
     const dictionary& dict
 )
 :
@@ -82,7 +82,7 @@ Foam::readFieldFvPatchVectorField::
 readFieldFvPatchVectorField
 (
     const readFieldFvPatchVectorField& ptf,
-    const DimensionedField<vector, volMesh>& iF
+    const DimensionedField<vector, fvMesh>& iF
 )
 :
     fixedValueFvPatchVectorField(ptf, iF),
@@ -134,7 +134,7 @@ void Foam::readFieldFvPatchVectorField::updateCoeffs()
                 )            
             );
             scalar ratio = (timeValue-moduloTest*inputTimeStep)/inputTimeStep;
-            Target = Target*(1-ratio) + Target_B*(ratio);       
+            forAll(Target, ti) { Target[ti] = Target[ti]*(1 - ratio) + Target_B[ti]*ratio; }       
         }
         //////////////////////////////////////////////////////////
 
@@ -196,7 +196,7 @@ void Foam::readFieldFvPatchVectorField::updateCoeffs()
     {
         if (boundaryName == patches[i])
         {
-            corrFactor = 1 - sign(massFlux_WENS[i]) * (sum(massFlux_WENS))/(sum(mag(massFlux_WENS)));
+            scalar sumAbsFlux = 0; forAll(massFlux_WENS, fi) { sumAbsFlux += Foam::mag(massFlux_WENS[fi]); } corrFactor = 1 - sign(massFlux_WENS[i]) * (sum(massFlux_WENS))/sumAbsFlux;
         }
     }
     //////////////////////////////////////////////////////////

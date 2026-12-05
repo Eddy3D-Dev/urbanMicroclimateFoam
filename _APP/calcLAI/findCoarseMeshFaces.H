@@ -67,8 +67,8 @@
 
     Info << "done !!! " << endl;
 
-    const polyBoundaryMesh& vegPatches = vegMesh.boundaryMesh();
-    const polyBoundaryMesh& vegCoarsePatches = vegCoarseMesh.boundaryMesh();
+    const polyBoundaryMesh& vegPatches = vegMesh.poly().boundary();
+    const polyBoundaryMesh& vegCoarsePatches = vegCoarseMesh.poly().boundary();
 
     const volScalarField::Boundary& vegQrb = vegQr.boundaryField();
 

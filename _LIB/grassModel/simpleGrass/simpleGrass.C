@@ -76,7 +76,7 @@ void Foam::grass::simpleGrass::initialise()
     label count = 0;
     forAll(grassPatches, i)
     {
-        grassPatchID = mesh_.boundaryMesh().findIndex(grassPatches[i]);
+        grassPatchID = mesh_.poly().boundary().findIndex(grassPatches[i]);
         if (grassPatchID < 0)
         {
             FatalErrorInFunction
@@ -225,7 +225,7 @@ void Foam::grass::simpleGrass::calculate
             const polyMesh& vegiMesh =
                 mesh_.time().lookupObject<polyMesh>("vegetation");
 
-            const label vegiPatchID = vegiMesh.boundaryMesh().findIndex(thisPatch.name());
+            const label vegiPatchID = vegiMesh.boundary().findIndex(thisPatch.name());
 
             if (vegiPatchID >= 0)
             {
@@ -238,9 +238,9 @@ void Foam::grass::simpleGrass::calculate
                 directMapperDict.add("matchTolerance", 0.1); // Eddy3D: 0.1 not 0.05 - real urban solid/veg pairs sit ~2% of scale apart, keep the margin
                 const mappedPatchBase directMapper
                 (
-                    thisPatch.patch(),
+                    thisPatch.poly(),
                     directMapperDict,
-                    true
+                    mappedPatchBase::transformType::none
                 );
 
                 scalarField qsVeg = vegiNbrPatch.lookupPatchField<volScalarField, scalar>("qs");

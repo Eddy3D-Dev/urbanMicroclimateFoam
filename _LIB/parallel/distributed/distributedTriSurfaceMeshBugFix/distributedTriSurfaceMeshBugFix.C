@@ -2,7 +2,7 @@
   =========                 |
   \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
    \\    /   O peration     | Website:  https://openfoam.org
-    \\  /    A nd           | Copyright (C) 2011-2019 OpenFOAM Foundation
+    \\  /    A nd           | Copyright (C) 2011-2026 OpenFOAM Foundation
      \\/     M anipulation  |
 -------------------------------------------------------------------------------
 License
@@ -26,7 +26,6 @@ License
 #include "distributedTriSurfaceMeshBugFix.H"
 #include "distributionMap.H"
 #include "randomGenerator.H"
-#include "addToRunTimeSelectionTable.H"
 #include "triangleFuncs.H"
 #include "matchPoints.H"
 #include "globalIndex.H"
@@ -38,41 +37,50 @@ License
 #include "vectorList.H"
 #include "PackedBoolList.H"
 #include "PatchTools.H"
+#include "labelIOField.H"
+#include "addToRunTimeSelectionTable.H"
 
 // * * * * * * * * * * * * * * Static Data Members * * * * * * * * * * * * * //
 
 namespace Foam
 {
-    defineTypeNameAndDebug(distributedTriSurfaceMeshBugFix, 0);
-    addToRunTimeSelectionTable
-    (
-        searchableSurface,
-        distributedTriSurfaceMeshBugFix,
-        dict
-    );
-
-    template<>
-    const char* Foam::NamedEnum
-    <
-        Foam::distributedTriSurfaceMeshBugFix::distributionType,
-        3
-    >::names[] =
+    namespace searchableSurfaces
     {
-        "follow",
-        "independent",
-        "frozen"
-    };
+        defineTypeNameAndDebug(distributedTriSurfaceMeshBugFix, 0);
+
+        addToRunTimeSelectionTable
+        (
+            searchableSurface,
+            distributedTriSurfaceMeshBugFix,
+            dictionary
+        );
+
+        addBackwardCompatibleToRunTimeSelectionTable
+        (
+            searchableSurface,
+            distributedTriSurfaceMeshBugFix,
+            dictionary,
+            distributedTriSurfaceMeshBugFixMesh,
+            "distributedTriSurfaceMeshBugFixMesh"
+        );
+    }
 }
 
-
-const Foam::NamedEnum<Foam::distributedTriSurfaceMeshBugFix::distributionType, 3>
-    Foam::distributedTriSurfaceMeshBugFix::distributionTypeNames_;
+const Foam::NamedEnum
+<
+    Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::distributionType,
+    3
+> Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::distributionTypeNames_
+{
+    "follow",
+    "independent",
+    "frozen"
+};
 
 
 // * * * * * * * * * * * * * Private Member Functions  * * * * * * * * * * * //
 
-// Read my additional data from the dictionary
-bool Foam::distributedTriSurfaceMeshBugFix::read()
+bool Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::read()
 {
     // Get bb of all domains.
     procBb_.setSize(Pstream::nProcs());
@@ -92,7 +100,7 @@ bool Foam::distributedTriSurfaceMeshBugFix::read()
 
 
 // Is segment fully local?
-bool Foam::distributedTriSurfaceMeshBugFix::isLocal
+bool Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::isLocal
 (
     const List<treeBoundBox>& myBbs,
     const point& start,
@@ -110,7 +118,7 @@ bool Foam::distributedTriSurfaceMeshBugFix::isLocal
 }
 
 
-//void Foam::distributedTriSurfaceMesh::splitSegment
+//void Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::splitSegment
 //(
 //    const label segmentI,
 //    const point& start,
@@ -172,7 +180,7 @@ bool Foam::distributedTriSurfaceMeshBugFix::isLocal
 //}
 
 
-void Foam::distributedTriSurfaceMeshBugFix::distributeSegment
+void Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::distributeSegment
 (
     const label segmentI,
     const point& start,
@@ -183,6 +191,8 @@ void Foam::distributedTriSurfaceMeshBugFix::distributeSegment
     List<DynamicList<label>>& sendMap
 ) const
 {
+    // Eddy3D/UMF 27ff944 parallel ray-tracing fix: send to all intersecting processors
+
     forAll(procBb_, proci)
     {
         const List<treeBoundBox>& bbs = procBb_[proci];
@@ -190,6 +200,11 @@ void Foam::distributedTriSurfaceMeshBugFix::distributeSegment
         forAll(bbs, bbI)
         {
             const treeBoundBox& bb = bbs[bbI];
+
+            // Scheme a: any processor that intersects the segment gets
+            // the segment.
+
+            // Intersection point
             point clipPt;
 
             if (bb.intersects(start, end, clipPt))
@@ -200,7 +215,8 @@ void Foam::distributedTriSurfaceMeshBugFix::distributeSegment
             }
 
             // Alternative: any processor only gets clipped bit of
-            // segment. 
+            // segment. This gives small problems with additional
+            // truncation errors.
             // splitSegment
             //(
             //    segmentI,
@@ -218,7 +234,7 @@ void Foam::distributedTriSurfaceMeshBugFix::distributeSegment
 
 
 Foam::autoPtr<Foam::distributionMap>
-Foam::distributedTriSurfaceMeshBugFix::distributeSegments
+Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::distributeSegments
 (
     const pointField& start,
     const pointField& end,
@@ -227,11 +243,21 @@ Foam::distributedTriSurfaceMeshBugFix::distributeSegments
     labelList& allSegmentMap
 ) const
 {
+    // Determine send map
+    // ~~~~~~~~~~~~~~~~~~
+
     labelListList sendMap(Pstream::nProcs());
 
     {
+        // Since intersection test is quite expensive compared to memory
+        // allocation we use DynamicList to immediately store the segment
+        // in the correct bin.
+
+        // Segments to test
         DynamicList<segment> dynAllSegments(start.size());
+        // Original index of segment
         DynamicList<label> dynAllSegmentMap(start.size());
+        // Per processor indices into allSegments to send
         List<DynamicList<label>> dynSendMap(Pstream::nProcs());
 
         forAll(start, segmentI)
@@ -248,6 +274,7 @@ Foam::distributedTriSurfaceMeshBugFix::distributeSegments
             );
         }
 
+        // Convert dynamicList to labelList
         sendMap.setSize(Pstream::nProcs());
         forAll(sendMap, proci)
         {
@@ -259,6 +286,8 @@ Foam::distributedTriSurfaceMeshBugFix::distributeSegments
         allSegmentMap.transfer(dynAllSegmentMap.shrink());
     }
 
+
+    // Send over how many I need to receive.
     labelListList sendSizes(Pstream::nProcs());
     sendSizes[Pstream::myProcNo()].setSize(Pstream::nProcs());
     forAll(sendMap, proci)
@@ -269,7 +298,10 @@ Foam::distributedTriSurfaceMeshBugFix::distributeSegments
     Pstream::scatterList(sendSizes);
 
 
+    // Determine order of receiving
     labelListList constructMap(Pstream::nProcs());
+
+    // My local segments first
     constructMap[Pstream::myProcNo()] = identityMap
     (
         sendMap[Pstream::myProcNo()].size()
@@ -303,7 +335,7 @@ Foam::distributedTriSurfaceMeshBugFix::distributeSegments
 }
 
 
-void Foam::distributedTriSurfaceMeshBugFix::findLine
+void Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::findLine
 (
     const bool nearestIntersection,
     const pointField& start,
@@ -313,6 +345,7 @@ void Foam::distributedTriSurfaceMeshBugFix::findLine
 {
     const indexedOctree<treeDataTriSurface>& octree = tree();
 
+    // Initialise
     info.setSize(start.size());
     forAll(info, i)
     {
@@ -335,85 +368,145 @@ void Foam::distributedTriSurfaceMeshBugFix::findLine
     }
     else
     {
+        // Important:force synchronised construction of indexing
         const globalIndex& triIndexer = globalTris();
-        List<segment> allSegments(start.size());
-        labelList allSegmentMap(start.size());
-
-        const autoPtr<distributionMap> mapPtr
-        (
-            distributeSegments
-            (
-                start,
-                end,
-                allSegments,
-                allSegmentMap
-            )
-        );
-        const distributionMap& map = mapPtr();
-
-        label nOldAllSegments = allSegments.size();
 
 
-        map.distribute(allSegments);
-        List<pointIndexHit> intersections(allSegments.size());
+        // Do any local queries
+        // ~~~~~~~~~~~~~~~~~~~~
 
-        forAll(allSegments, i)
+        label nLocal = 0;
+
+        forAll(start, i)
         {
-            if (nearestIntersection)
+            if (isLocal(procBb_[Pstream::myProcNo()], start[i], end[i]))
             {
-                intersections[i] = octree.findLine
-                (
-                    allSegments[i].first(),
-                    allSegments[i].second()
-                );
-            }
-            else
-            {
-                intersections[i] = octree.findLineAny
-                (
-                    allSegments[i].first(),
-                    allSegments[i].second()
-                );
-            }
+                if (nearestIntersection)
+                {
+                    info[i] = octree.findLine(start[i], end[i]);
+                }
+                else
+                {
+                    info[i] = octree.findLineAny(start[i], end[i]);
+                }
 
-            // Convert triangle index to global numbering
-            if (intersections[i].hit())
-            {
-                intersections[i].setIndex
-                (
-                    triIndexer.toGlobal(intersections[i].index())
-                );
+                if (info[i].hit())
+                {
+                    info[i].setIndex(triIndexer.toGlobal(info[i].index()));
+                }
+                nLocal++;
             }
         }
 
 
-        // Exchange the intersections (opposite to segments)
-        map.reverseDistribute(nOldAllSegments, intersections);
-
-        // Extract the hits
-        forAll(intersections, i)
+        if
+        (
+            returnReduce(nLocal, sumOp<label>())
+          < returnReduce(start.size(), sumOp<label>())
+        )
         {
-            const pointIndexHit& allInfo = intersections[i];
-            label segmentI = allSegmentMap[i];
-            pointIndexHit& hitInfo = info[segmentI];
+            // Not all can be resolved locally. Build segments and map,
+            // send over segments, do intersections, send back and merge.
 
-            if (allInfo.hit())
+
+            // Construct queries (segments)
+            // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+            // Segments to test
+            List<segment> allSegments(start.size());
+            // Original index of segment
+            labelList allSegmentMap(start.size());
+
+            const autoPtr<distributionMap> mapPtr
+            (
+                distributeSegments
+                (
+                    start,
+                    end,
+                    allSegments,
+                    allSegmentMap
+                )
+            );
+            const distributionMap& map = mapPtr();
+
+            label nOldAllSegments = allSegments.size();
+
+
+            // Exchange the segments
+            // ~~~~~~~~~~~~~~~~~~~~~
+
+            map.distribute(allSegments);
+
+
+            // Do tests I need to do
+            // ~~~~~~~~~~~~~~~~~~~~~
+
+            // Intersections
+            List<pointIndexHit> intersections(allSegments.size());
+
+            forAll(allSegments, i)
             {
-                if (!hitInfo.hit())
+                if (nearestIntersection)
                 {
-                    // No intersection yet so take this one
-                    hitInfo = allInfo;
-                }
-                else if (nearestIntersection)
-                {
-                    // Nearest intersection
-                    if
+                    intersections[i] = octree.findLine
                     (
-                        magSqr(allInfo.hitPoint()-start[segmentI])
-                      < magSqr(hitInfo.hitPoint()-start[segmentI])
-                    )
+                        allSegments[i].first(),
+                        allSegments[i].second()
+                    );
+                }
+                else
+                {
+                    intersections[i] = octree.findLineAny
+                    (
+                        allSegments[i].first(),
+                        allSegments[i].second()
+                    );
+                }
+
+                // Convert triangle index to global numbering
+                if (intersections[i].hit())
+                {
+                    intersections[i].setIndex
+                    (
+                        triIndexer.toGlobal(intersections[i].index())
+                    );
+                }
+            }
+
+
+            // Exchange the intersections (opposite to segments)
+            // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+            map.reverseDistribute(nOldAllSegments, intersections);
+
+
+            // Extract the hits
+            // ~~~~~~~~~~~~~~~~
+
+            forAll(intersections, i)
+            {
+                const pointIndexHit& allInfo = intersections[i];
+                label segmentI = allSegmentMap[i];
+                pointIndexHit& hitInfo = info[segmentI];
+
+                if (allInfo.hit())
+                {
+                    if (!hitInfo.hit())
                     {
+                        // No intersection yet so take this one
                         hitInfo = allInfo;
+                    }
+                    else if (nearestIntersection)
+                    {
+                        // Nearest intersection
+                        if
+                        (
+                            magSqr(allInfo.hitPoint()-start[segmentI])
+                          < magSqr(hitInfo.hitPoint()-start[segmentI])
+                        )
+                        {
+                            hitInfo = allInfo;
+                        }
                     }
                 }
             }
@@ -421,11 +514,12 @@ void Foam::distributedTriSurfaceMeshBugFix::findLine
     }
 }
 
+
 // Exchanges indices to the processor they come from.
 // - calculates exchange map
 // - uses map to calculate local triangle index
 Foam::autoPtr<Foam::distributionMap>
-Foam::distributedTriSurfaceMeshBugFix::calcLocalQueries
+Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::calcLocalQueries
 (
     const List<pointIndexHit>& info,
     labelList& triangleIndex
@@ -437,6 +531,12 @@ Foam::distributedTriSurfaceMeshBugFix::calcLocalQueries
 
 
     // Determine send map
+    // ~~~~~~~~~~~~~~~~~~
+
+    // Since determining which processor the query should go to is
+    // cheap we do a multi-pass algorithm to save some memory temporarily.
+
+    // 1. Count
     labelList nSend(Pstream::nProcs(), 0);
 
     forAll(info, i)
@@ -448,6 +548,7 @@ Foam::distributedTriSurfaceMeshBugFix::calcLocalQueries
         }
     }
 
+    // 2. Size sendMap
     labelListList sendMap(Pstream::nProcs());
     forAll(nSend, proci)
     {
@@ -455,6 +556,7 @@ Foam::distributedTriSurfaceMeshBugFix::calcLocalQueries
         nSend[proci] = 0;
     }
 
+    // 3. Fill sendMap
     forAll(info, i)
     {
         if (info[i].hit())
@@ -469,6 +571,10 @@ Foam::distributedTriSurfaceMeshBugFix::calcLocalQueries
         }
     }
 
+
+    // Send over how many I need to receive
+    // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
     labelListList sendSizes(Pstream::nProcs());
     sendSizes[Pstream::myProcNo()].setSize(Pstream::nProcs());
     forAll(sendMap, proci)
@@ -478,8 +584,13 @@ Foam::distributedTriSurfaceMeshBugFix::calcLocalQueries
     Pstream::gatherList(sendSizes);
     Pstream::scatterList(sendSizes);
 
+
+    // Determine receive map
+    // ~~~~~~~~~~~~~~~~~~~~~
+
     labelListList constructMap(Pstream::nProcs());
 
+    // My local segments first
     constructMap[Pstream::myProcNo()] = identityMap
     (
         sendMap[Pstream::myProcNo()].size()
@@ -490,14 +601,20 @@ Foam::distributedTriSurfaceMeshBugFix::calcLocalQueries
     {
         if (proci != Pstream::myProcNo())
         {
+            // What I need to receive is what other processor is sending to me.
             label nRecv = sendSizes[proci][Pstream::myProcNo()];
             constructMap[proci].setSize(nRecv);
+
             for (label i = 0; i < nRecv; i++)
             {
                 constructMap[proci][i] = segmentI++;
             }
         }
     }
+
+
+    // Pack into distribution map
+    // ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
     autoPtr<distributionMap> mapPtr
     (
@@ -511,12 +628,18 @@ Foam::distributedTriSurfaceMeshBugFix::calcLocalQueries
     const distributionMap& map = mapPtr();
 
 
+    // Send over queries
+    // ~~~~~~~~~~~~~~~~~
+
     map.distribute(triangleIndex);
+
+
     return mapPtr;
 }
 
 
-Foam::label Foam::distributedTriSurfaceMeshBugFix::calcOverlappingProcs
+Foam::label
+Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::calcOverlappingProcs
 (
     const point& centre,
     const scalar radiusSqr,
@@ -548,7 +671,7 @@ Foam::label Foam::distributedTriSurfaceMeshBugFix::calcOverlappingProcs
 // - calculates exchange map
 // - uses map to exchange points and radius
 Foam::autoPtr<Foam::distributionMap>
-Foam::distributedTriSurfaceMeshBugFix::calcLocalQueries
+Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::calcLocalQueries
 (
     const pointField& centres,
     const scalarField& radiusSqr,
@@ -559,18 +682,25 @@ Foam::distributedTriSurfaceMeshBugFix::calcLocalQueries
 ) const
 {
     // Determine queries
+    // ~~~~~~~~~~~~~~~~~
+
     labelListList sendMap(Pstream::nProcs());
 
     {
+        // Queries
         DynamicList<point> dynAllCentres(centres.size());
         DynamicList<scalar> dynAllRadiusSqr(centres.size());
+        // Original index of segment
         DynamicList<label> dynAllSegmentMap(centres.size());
+        // Per processor indices into allSegments to send
         List<DynamicList<label>> dynSendMap(Pstream::nProcs());
 
+        // Work array - whether processor bb overlaps the bounding sphere.
         boolList procBbOverlaps(Pstream::nProcs());
 
         forAll(centres, centreI)
         {
+            // Find the processor this sample+radius overlaps.
             calcOverlappingProcs
             (
                 centres[centreI],
@@ -590,6 +720,7 @@ Foam::distributedTriSurfaceMeshBugFix::calcLocalQueries
             }
         }
 
+        // Convert dynamicList to labelList
         sendMap.setSize(Pstream::nProcs());
         forAll(sendMap, proci)
         {
@@ -616,6 +747,8 @@ Foam::distributedTriSurfaceMeshBugFix::calcLocalQueries
 
     // Determine order of receiving
     labelListList constructMap(Pstream::nProcs());
+
+    // My local segments first
     constructMap[Pstream::myProcNo()] = identityMap
     (
         sendMap[Pstream::myProcNo()].size()
@@ -626,6 +759,7 @@ Foam::distributedTriSurfaceMeshBugFix::calcLocalQueries
     {
         if (proci != Pstream::myProcNo())
         {
+            // What I need to receive is what other processor is sending to me.
             label nRecv = sendSizes[proci][Pstream::myProcNo()];
             constructMap[proci].setSize(nRecv);
 
@@ -648,10 +782,17 @@ Foam::distributedTriSurfaceMeshBugFix::calcLocalQueries
     return mapPtr;
 }
 
+
+// Find bounding boxes that guarantee a more or less uniform distribution
+// of triangles. Decomposition in here is only used to get the bounding
+// boxes, actual decomposition is done later on.
+// Returns a per processor a list of bounding boxes that most accurately
+// describe the shape. For now just a single bounding box per processor but
+// optimisation might be to determine a better fitting shape.
 Foam::List<Foam::List<Foam::treeBoundBox>>
-Foam::distributedTriSurfaceMeshBugFix::independentlyDistributedBbs
+Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::independentlyDistributedBbs
 (
-    const triSurface& s
+    const Foam::triSurface& s
 )
 {
     if (!distributor_.valid())
@@ -681,10 +822,16 @@ Foam::distributedTriSurfaceMeshBugFix::independentlyDistributedBbs
         triCentres[triI] = s[triI].centre(s.points());
     }
 
+
     decompositionMethods::geometric& distributor =
         refCast<decompositionMethods::geometric>(distributor_());
 
+    // Do the actual decomposition
     labelList distribution(distributor.decompose(triCentres));
+
+    // Find bounding box for all triangles on new distribution.
+
+    // Initialise to inverted box (vGreat, -vGreat)
     List<List<treeBoundBox>> bbs(Pstream::nProcs());
     forAll(bbs, proci)
     {
@@ -699,7 +846,7 @@ Foam::distributedTriSurfaceMeshBugFix::independentlyDistributedBbs
         point& bbMin = bbs[distribution[triI]][0].min();
         point& bbMax = bbs[distribution[triI]][0].max();
 
-        const triSurface::FaceType& f = s[triI];
+        const Foam::triSurface::FaceType& f = s[triI];
         forAll(f, fp)
         {
             const point& pt = s.points()[f[fp]];
@@ -708,6 +855,7 @@ Foam::distributedTriSurfaceMeshBugFix::independentlyDistributedBbs
         }
     }
 
+    // Now combine for all processors and convert to correct format.
     forAll(bbs, proci)
     {
         forAll(bbs[proci], i)
@@ -721,7 +869,7 @@ Foam::distributedTriSurfaceMeshBugFix::independentlyDistributedBbs
 
 
 // Does any part of triangle overlap bb.
-bool Foam::distributedTriSurfaceMeshBugFix::overlaps
+bool Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::overlaps
 (
     const List<treeBoundBox>& bbs,
     const point& p0,
@@ -740,14 +888,22 @@ bool Foam::distributedTriSurfaceMeshBugFix::overlaps
         triBb.max() = max(triBb.max(), p1);
         triBb.max() = max(triBb.max(), p2);
 
+        // Exact test of triangle intersecting bb
+
+        // Quick rejection. If whole bounding box of tri is outside cubeBb then
+        // there will be no intersection.
         if (bb.overlaps(triBb))
         {
+            // Check if one or more triangle point inside
             if (bb.contains(p0) || bb.contains(p1) || bb.contains(p2))
             {
                 // One or more points inside
                 return true;
             }
 
+            // Now we have the difficult case: all points are outside but
+            // connecting edges might go through cube. Use fast intersection
+            // of bounding box.
             bool intersect = triangleFuncs::intersectBb(p0, p1, p2, bb);
 
             if (intersect)
@@ -760,9 +916,9 @@ bool Foam::distributedTriSurfaceMeshBugFix::overlaps
 }
 
 
-void Foam::distributedTriSurfaceMeshBugFix::subsetMeshMap
+void Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::subsetMeshMap
 (
-    const triSurface& s,
+    const Foam::triSurface& s,
     const boolList& include,
     const label nIncluded,
     labelList& newToOldPoints,
@@ -786,7 +942,7 @@ void Foam::distributedTriSurfaceMeshBugFix::subsetMeshMap
                 newToOldFaces[facei++] = oldFacei;
 
                 // Renumber labels for face
-                const triSurface::FaceType& f = s[oldFacei];
+                const Foam::triSurface::FaceType& f = s[oldFacei];
 
                 forAll(f, fp)
                 {
@@ -805,9 +961,9 @@ void Foam::distributedTriSurfaceMeshBugFix::subsetMeshMap
 }
 
 
-Foam::triSurface Foam::distributedTriSurfaceMeshBugFix::subsetMesh
+Foam::triSurface Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::subsetMesh
 (
-    const triSurface& s,
+    const Foam::triSurface& s,
     const labelList& newToOldPoints,
     const labelList& oldToNewPoints,
     const labelList& newToOldFaces
@@ -834,13 +990,13 @@ Foam::triSurface Foam::distributedTriSurfaceMeshBugFix::subsetMesh
     }
 
     // Reuse storage.
-    return triSurface(newTriangles, s.patches(), newPoints, true);
+    return Foam::triSurface(newTriangles, s.patches(), newPoints, true);
 }
 
 
-Foam::triSurface Foam::distributedTriSurfaceMeshBugFix::subsetMesh
+Foam::triSurface Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::subsetMesh
 (
-    const triSurface& s,
+    const Foam::triSurface& s,
     const boolList& include,
     labelList& newToOldPoints,
     labelList& newToOldFaces
@@ -877,9 +1033,9 @@ Foam::triSurface Foam::distributedTriSurfaceMeshBugFix::subsetMesh
 }
 
 
-Foam::triSurface Foam::distributedTriSurfaceMeshBugFix::subsetMesh
+Foam::triSurface Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::subsetMesh
 (
-    const triSurface& s,
+    const Foam::triSurface& s,
     const labelList& newToOldFaces,
     labelList& newToOldPoints
 )
@@ -905,7 +1061,7 @@ Foam::triSurface Foam::distributedTriSurfaceMeshBugFix::subsetMesh
             if (include[oldFacei])
             {
                 // Renumber labels for face
-                const triSurface::FaceType& f = s[oldFacei];
+                const Foam::triSurface::FaceType& f = s[oldFacei];
 
                 forAll(f, fp)
                 {
@@ -932,7 +1088,7 @@ Foam::triSurface Foam::distributedTriSurfaceMeshBugFix::subsetMesh
 }
 
 
-Foam::label Foam::distributedTriSurfaceMeshBugFix::findTriangle
+Foam::label Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::findTriangle
 (
     const List<labelledTri>& allFaces,
     const labelListList& allPointFaces,
@@ -965,7 +1121,7 @@ Foam::label Foam::distributedTriSurfaceMeshBugFix::findTriangle
 
 
 // Merge into allSurf.
-void Foam::distributedTriSurfaceMeshBugFix::merge
+void Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::merge
 (
     const scalar mergeDist,
     const List<labelledTri>& subTris,
@@ -992,6 +1148,8 @@ void Foam::distributedTriSurfaceMeshBugFix::merge
 
 
     // Add all unmatched points
+    // ~~~~~~~~~~~~~~~~~~~~~~~~
+
     label allPointi = nOldAllPoints;
     forAll(pointConstructMap, pointi)
     {
@@ -1091,14 +1249,14 @@ void Foam::distributedTriSurfaceMeshBugFix::merge
 
 // * * * * * * * * * * * * * * * * Constructors  * * * * * * * * * * * * * * //
 
-Foam::distributedTriSurfaceMeshBugFix::distributedTriSurfaceMeshBugFix
+Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::distributedTriSurfaceMeshBugFix
 (
     const IOobject& io,
-    const triSurface& s,
+    const Foam::triSurface& s,
     const dictionary& dict
 )
 :
-    triSurfaceMesh(io, s),
+    triSurface(io, s),
     dict_
     (
         IOobject
@@ -1125,7 +1283,7 @@ Foam::distributedTriSurfaceMeshBugFix::distributedTriSurfaceMeshBugFix
         writeStats(Info);
 
         labelList nTris(Pstream::nProcs());
-        nTris[Pstream::myProcNo()] = triSurface::size();
+        nTris[Pstream::myProcNo()] = Foam::triSurface::size();
         Pstream::gatherList(nTris);
         Pstream::scatterList(nTris);
 
@@ -1140,9 +1298,12 @@ Foam::distributedTriSurfaceMeshBugFix::distributedTriSurfaceMeshBugFix
 }
 
 
-Foam::distributedTriSurfaceMeshBugFix::distributedTriSurfaceMeshBugFix(const IOobject& io)
+Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::distributedTriSurfaceMeshBugFix
+(
+    const IOobject& io
+)
 :
-    triSurfaceMesh
+    triSurface
     (
         IOobject
         (
@@ -1186,7 +1347,7 @@ Foam::distributedTriSurfaceMeshBugFix::distributedTriSurfaceMeshBugFix(const IOo
         FatalErrorInFunction
             << "    using 'timeStampMaster' or 'inotifyMaster.'\n"
             << "    Modify the entry fileModificationChecking\n"
-            << "    in the etc/controlDict.\n"
+            << "    in the etc/configDict/OptimisationSwitches.\n"
             << "    Use 'timeStamp' instead."
             << exit(FatalError);
     }
@@ -1198,12 +1359,12 @@ Foam::distributedTriSurfaceMeshBugFix::distributedTriSurfaceMeshBugFix(const IOo
 
     if (debug)
     {
-        InfoInFunction << "Read distributedTriSurface from "
+        InfoInFunction << "Read distributedTriSurfaceMeshBugFix from "
             << searchableSurface::objectPath() << ':' << endl;
         writeStats(Info);
 
         labelList nTris(Pstream::nProcs());
-        nTris[Pstream::myProcNo()] = triSurface::size();
+        nTris[Pstream::myProcNo()] = Foam::triSurface::size();
         Pstream::gatherList(nTris);
         Pstream::scatterList(nTris);
 
@@ -1218,14 +1379,14 @@ Foam::distributedTriSurfaceMeshBugFix::distributedTriSurfaceMeshBugFix(const IOo
 }
 
 
-Foam::distributedTriSurfaceMeshBugFix::distributedTriSurfaceMeshBugFix
+Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::distributedTriSurfaceMeshBugFix
 (
     const IOobject& io,
     const dictionary& dict
 )
 :
-    // triSurfaceMesh(io, dict),
-    triSurfaceMesh
+    // triSurface(io, dict),
+    triSurface
     (
         IOobject
         (
@@ -1270,7 +1431,7 @@ Foam::distributedTriSurfaceMeshBugFix::distributedTriSurfaceMeshBugFix
         FatalErrorInFunction
             << "    using 'timeStampMaster' or 'inotifyMaster.'\n"
             << "    Modify the entry fileModificationChecking\n"
-            << "    in the etc/controlDict.\n"
+            << "    in the etc/configDict/OptimisationSwitches.\n"
             << "    Use 'timeStamp' instead."
             << exit(FatalError);
     }
@@ -1282,12 +1443,12 @@ Foam::distributedTriSurfaceMeshBugFix::distributedTriSurfaceMeshBugFix
 
     if (debug)
     {
-        InfoInFunction << "Read distributedTriSurface from "
+        InfoInFunction << "Read distributedTriSurfaceMeshBugFix from "
             << searchableSurface::objectPath() << " and dictionary:" << endl;
         writeStats(Info);
 
         labelList nTris(Pstream::nProcs());
-        nTris[Pstream::myProcNo()] = triSurface::size();
+        nTris[Pstream::myProcNo()] = Foam::triSurface::size();
         Pstream::gatherList(nTris);
         Pstream::scatterList(nTris);
 
@@ -1304,22 +1465,24 @@ Foam::distributedTriSurfaceMeshBugFix::distributedTriSurfaceMeshBugFix
 
 // * * * * * * * * * * * * * * * * Destructor  * * * * * * * * * * * * * * * //
 
-Foam::distributedTriSurfaceMeshBugFix::~distributedTriSurfaceMeshBugFix()
+Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::
+~distributedTriSurfaceMeshBugFix()
 {
     clearOut();
 }
 
 
-void Foam::distributedTriSurfaceMeshBugFix::clearOut()
+void Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::clearOut()
 {
     globalTris_.clear();
-    triSurfaceMesh::clearOut();
+    triSurface::clearOut();
 }
 
 
 // * * * * * * * * * * * * * * * Member Functions  * * * * * * * * * * * * * //
 
-const Foam::globalIndex& Foam::distributedTriSurfaceMeshBugFix::globalTris() const
+const Foam::globalIndex& Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::
+globalTris() const
 {
     if (!globalTris_.valid())
     {
@@ -1329,7 +1492,7 @@ const Foam::globalIndex& Foam::distributedTriSurfaceMeshBugFix::globalTris() con
 }
 
 
-void Foam::distributedTriSurfaceMeshBugFix::findNearest
+void Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::findNearest
 (
     const pointField& samples,
     const scalarField& nearestDistSqr,
@@ -1341,11 +1504,20 @@ void Foam::distributedTriSurfaceMeshBugFix::findNearest
     // Important:force synchronised construction of indexing
     const globalIndex& triIndexer = globalTris();
 
+
+    // Initialise
+    // ~~~~~~~~~~
+
     info.setSize(samples.size());
     forAll(info, i)
     {
         info[i].setMiss();
     }
+
+
+
+    // Do any local queries
+    // ~~~~~~~~~~~~~~~~~~~~
 
     label nLocal = 0;
 
@@ -1477,7 +1649,7 @@ void Foam::distributedTriSurfaceMeshBugFix::findNearest
 }
 
 
-void Foam::distributedTriSurfaceMeshBugFix::findLine
+void Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::findLine
 (
     const pointField& start,
     const pointField& end,
@@ -1494,7 +1666,7 @@ void Foam::distributedTriSurfaceMeshBugFix::findLine
 }
 
 
-void Foam::distributedTriSurfaceMeshBugFix::findLineAny
+void Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::findLineAny
 (
     const pointField& start,
     const pointField& end,
@@ -1511,7 +1683,7 @@ void Foam::distributedTriSurfaceMeshBugFix::findLineAny
 }
 
 
-void Foam::distributedTriSurfaceMeshBugFix::findLineAll
+void Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::findLineAll
 (
     const pointField& start,
     const pointField& end,
@@ -1625,7 +1797,7 @@ void Foam::distributedTriSurfaceMeshBugFix::findLineAll
 }
 
 
-void Foam::distributedTriSurfaceMeshBugFix::getRegion
+void Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::getRegion
 (
     const List<pointIndexHit>& info,
     labelList& region
@@ -1638,7 +1810,8 @@ void Foam::distributedTriSurfaceMeshBugFix::getRegion
         {
             if (info[i].hit())
             {
-                region[i] = triSurface::operator[](info[i].index()).region();
+                region[i] =
+                    Foam::triSurface::operator[](info[i].index()).region();
             }
             else
             {
@@ -1667,7 +1840,7 @@ void Foam::distributedTriSurfaceMeshBugFix::getRegion
     // Do my tests
     // ~~~~~~~~~~~
 
-    const triSurface& s = static_cast<const triSurface&>(*this);
+    const Foam::triSurface& s = static_cast<const Foam::triSurface&>(*this);
 
     region.setSize(triangleIndex.size());
 
@@ -1685,7 +1858,7 @@ void Foam::distributedTriSurfaceMeshBugFix::getRegion
 }
 
 
-void Foam::distributedTriSurfaceMeshBugFix::getNormal
+void Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::getNormal
 (
     const List<pointIndexHit>& info,
     vectorField& normal
@@ -1693,7 +1866,7 @@ void Foam::distributedTriSurfaceMeshBugFix::getNormal
 {
     if (!Pstream::parRun())
     {
-        triSurfaceMesh::getNormal(info, normal);
+        triSurface::getNormal(info, normal);
         return;
     }
 
@@ -1716,7 +1889,7 @@ void Foam::distributedTriSurfaceMeshBugFix::getNormal
     // Do my tests
     // ~~~~~~~~~~~
 
-    const triSurface& s = static_cast<const triSurface&>(*this);
+    const Foam::triSurface& s = static_cast<const Foam::triSurface&>(*this);
 
     normal.setSize(triangleIndex.size());
 
@@ -1734,7 +1907,7 @@ void Foam::distributedTriSurfaceMeshBugFix::getNormal
 }
 
 
-void Foam::distributedTriSurfaceMeshBugFix::getField
+void Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::getField
 (
     const List<pointIndexHit>& info,
     labelList& values
@@ -1742,17 +1915,13 @@ void Foam::distributedTriSurfaceMeshBugFix::getField
 {
     if (!Pstream::parRun())
     {
-        triSurfaceMesh::getField(info, values);
+        triSurface::getField(info, values);
         return;
     }
 
-    if (foundObject<triSurfaceLabelField>("values"))
+    if (foundObject<labelIOField>("values"))
     {
-        const triSurfaceLabelField& fld = lookupObject<triSurfaceLabelField>
-        (
-            "values"
-        );
-
+        const Foam::labelIOField& fld = lookupObject<labelIOField>("values");
 
         // Get query data (= local index of triangle)
         // ~~~~~~~~~~~~~~
@@ -1789,7 +1958,7 @@ void Foam::distributedTriSurfaceMeshBugFix::getField
 }
 
 
-void Foam::distributedTriSurfaceMeshBugFix::getVolumeType
+void Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::getVolumeType
 (
     const pointField& points,
     List<volumeType>& volType
@@ -1802,9 +1971,10 @@ void Foam::distributedTriSurfaceMeshBugFix::getVolumeType
 
 
 // Subset the part of surface that is overlapping bb.
-Foam::triSurface Foam::distributedTriSurfaceMeshBugFix::overlappingSurface
+Foam::triSurface Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::
+overlappingSurface
 (
-    const triSurface& s,
+    const Foam::triSurface& s,
     const List<treeBoundBox>& bbs,
 
     labelList& subPointMap,
@@ -1843,7 +2013,7 @@ Foam::triSurface Foam::distributedTriSurfaceMeshBugFix::overlappingSurface
 }
 
 
-void Foam::distributedTriSurfaceMeshBugFix::distribute
+void Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::distribute
 (
     const List<treeBoundBox>& bbs,
     const bool keepNonLocal,
@@ -1943,7 +2113,7 @@ void Foam::distributedTriSurfaceMeshBugFix::distribute
         // Include in faceSendMap/pointSendMap the triangles that are
         // not mapped to any processor so they stay local.
 
-        const triSurface& s = static_cast<const triSurface&>(*this);
+        const Foam::triSurface& s = static_cast<const Foam::triSurface&>(*this);
 
         boolList includedFace(s.size(), true);
 
@@ -2006,7 +2176,7 @@ void Foam::distributedTriSurfaceMeshBugFix::distribute
 
     {
         labelList pointMap;
-        triSurface subSurface
+        Foam::triSurface subSurface
         (
             subsetMesh
             (
@@ -2043,7 +2213,7 @@ void Foam::distributedTriSurfaceMeshBugFix::distribute
                 OPstream str(Pstream::commsTypes::blocking, proci);
 
                 labelList pointMap;
-                triSurface subSurface
+                Foam::triSurface subSurface
                 (
                     subsetMesh
                     (
@@ -2079,7 +2249,7 @@ void Foam::distributedTriSurfaceMeshBugFix::distribute
                 IPstream str(Pstream::commsTypes::blocking, proci);
 
                 // Receive
-                triSurface subSurface(str);
+                Foam::triSurface subSurface(str);
 
                 // if (debug)
                 //{
@@ -2132,12 +2302,15 @@ void Foam::distributedTriSurfaceMeshBugFix::distribute
     );
 
     // Construct triSurface. Reuse storage.
-    triSurface::operator=(triSurface(allTris, patches(), allPoints, true));
+    Foam::triSurface::operator=
+    (
+        Foam::triSurface(allTris, patches(), allPoints, true)
+    );
 
     clearOut();
 
     // Set the bounds() value to the boundBox of the undecomposed surface
-    triSurfaceMesh::bounds() = boundBox(points());
+    triSurface::bounds() = boundBox(points());
 
     reduce(bounds().min(), minOp<point>());
     reduce(bounds().max(), maxOp<point>());
@@ -2171,7 +2344,7 @@ void Foam::distributedTriSurfaceMeshBugFix::distribute
 }
 
 
-bool Foam::distributedTriSurfaceMeshBugFix::writeObject
+bool Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::writeObject
 (
     IOstream::streamFormat fmt,
     IOstream::versionNumber ver,
@@ -2182,7 +2355,7 @@ bool Foam::distributedTriSurfaceMeshBugFix::writeObject
     // Make sure dictionary goes to same directory as surface
     const_cast<fileName&>(dict_.instance()) = searchableSurface::instance();
 
-    // Copy of triSurfaceMesh::writeObject except for the sorting of
+    // Copy of triSurface::writeObject except for the sorting of
     // triangles by region. This is done so we preserve region names,
     // even if locally we have zero triangles.
     {
@@ -2194,7 +2367,7 @@ bool Foam::distributedTriSurfaceMeshBugFix::writeObject
         }
 
         // Important: preserve any zero-sized patches
-        triSurface::write(fullPath, true);
+        Foam::triSurface::write(fullPath, true);
 
         if (!isFile(fullPath))
         {
@@ -2207,20 +2380,28 @@ bool Foam::distributedTriSurfaceMeshBugFix::writeObject
 }
 
 
-void Foam::distributedTriSurfaceMeshBugFix::writeStats(Ostream& os) const
+void Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::writeStats
+(
+    Ostream& os
+) const
 {
     boundBox bb;
     label nPoints;
-    PatchTools::calcBounds(static_cast<const triSurface&>(*this), bb, nPoints);
+    PatchTools::calcBounds
+    (
+        static_cast<const Foam::triSurface&>(*this),
+        bb,
+        nPoints
+    );
     reduce(bb.min(), minOp<point>());
     reduce(bb.max(), maxOp<point>());
 
-    os  << "Triangles    : " << returnReduce(triSurface::size(), sumOp<label>())
-        << endl
-        << "Vertices     : " << returnReduce(nPoints, sumOp<label>()) << endl
-        << "Bounding Box : " << bb << endl;
+    os  << indent << "Triangles    : "
+        << returnReduce(triSurface::size(), sumOp<label>()) << endl
+        << indent << "Vertices     : "
+        << returnReduce(nPoints, sumOp<label>()) << endl
+        << indent << "Bounding Box : " << bb << endl;
 }
 
 
 // ************************************************************************* //
-

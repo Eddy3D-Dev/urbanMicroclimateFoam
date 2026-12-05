@@ -48,8 +48,6 @@ Description
 #include "uindirectPrimitivePatch.H"
 #include "DynamicField.H"
 #include "IFstream.H"
-#include "unitConversion.H"
-
 #include "mathematicalConstants.H"
 #include "scalarMatrices.H"
 #include "CompactListList.H"
@@ -67,7 +65,7 @@ Description
 #include "zeroGradientFvPatchFields.H"
 #include "wallFvPatch.H"
 #include "uniformDimensionedFields.H"
-#include "dimensionSets.H"
+#include "dimensions.H"
 
 #include "Table.H"
 
@@ -225,7 +223,7 @@ void interpfvMeshToCartesian
 {
 
     // Define search mesh
-    meshSearch ms(mesh);
+    const meshSearch& ms = meshSearch::New(mesh);
 
     // Define cartesian interpolation grid
     scalar minCellV = gMin(mesh.V()); // Cartesian mesh resolution (determine from minimum cell size)
@@ -291,7 +289,7 @@ void interpfvMeshToCartesian
           pmax = max(pmax, ptemp);
 
           // Find intersecting cell
-          cellIndex = ms.findCell(ptemp,-1,true); // faster
+          cellIndex = ms.findCell(ptemp); // faster
 
           // if point is inside domain
           if (cellIndex != -1)
@@ -568,8 +566,8 @@ int main(int argc, char *argv[])
     const vector ez = - g.value()/mag(g.value());
     Info << "Vertical vector : " << ez << endl;
 
-    scalar kc = dimensioned<scalar>::lookupOrDefault("kc", coeffs, 0.5).value();
-    scalar minCellSizeFactor = dimensioned<scalar>::lookupOrDefault("minCellSizeFactor", coeffs, 10).value(); 
+    scalar kc = coeffs.lookupOrDefault<scalar>("kc", 0.5);
+    scalar minCellSizeFactor = coeffs.lookupOrDefault<scalar>("minCellSizeFactor", 10); 
 
     ////////////////////////////////////////////////////////////////////////////
     ////////////////////////////////////////////////////////////////////////////

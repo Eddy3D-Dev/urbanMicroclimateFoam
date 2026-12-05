@@ -1,4 +1,4 @@
-    const dictionary& simple = fluidRegions[i].solution().dict().subDict("SIMPLE");
+    const dictionary& simple = fluidRegions[i].solution().subDict("SIMPLE");
 
     const int nNonOrthCorr =
         simple.lookupOrDefault<int>("nNonOrthogonalCorrectors", 0);

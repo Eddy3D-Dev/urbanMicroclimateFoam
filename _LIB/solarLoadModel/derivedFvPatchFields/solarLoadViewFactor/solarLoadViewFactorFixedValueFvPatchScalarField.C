@@ -35,7 +35,7 @@ Foam::solarLoad::solarLoadViewFactorFixedValueFvPatchScalarField::
 solarLoadViewFactorFixedValueFvPatchScalarField
 (
     const fvPatch& p,
-    const DimensionedField<scalar, volMesh>& iF,
+    const DimensionedField<scalar, fvMesh>& iF,
     const dictionary& dict
 )
 :
@@ -63,7 +63,7 @@ solarLoadViewFactorFixedValueFvPatchScalarField
 (
     const solarLoadViewFactorFixedValueFvPatchScalarField& ptf,
     const fvPatch& p,
-    const DimensionedField<scalar, volMesh>& iF,
+    const DimensionedField<scalar, fvMesh>& iF,
     const fieldMapper& mapper
 )
 :
@@ -83,7 +83,7 @@ Foam::solarLoad::solarLoadViewFactorFixedValueFvPatchScalarField::
 solarLoadViewFactorFixedValueFvPatchScalarField
 (
     const solarLoadViewFactorFixedValueFvPatchScalarField& ptf,
-    const DimensionedField<scalar, volMesh>& iF
+    const DimensionedField<scalar, fvMesh>& iF
 )
 :
     fixedValueFvPatchScalarField(ptf, iF),

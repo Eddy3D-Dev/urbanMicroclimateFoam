@@ -84,14 +84,14 @@ public:
         CFDHAMsolidTemperatureTransferCoeffInteriorFvPatchScalarField
         (
             const fvPatch&,
-            const DimensionedField<scalar, volMesh>&
+            const DimensionedField<scalar, fvMesh>&
         );
 
         //- Construct from patch, internal field and dictionary
         CFDHAMsolidTemperatureTransferCoeffInteriorFvPatchScalarField
         (
             const fvPatch&,
-            const DimensionedField<scalar, volMesh>&,
+            const DimensionedField<scalar, fvMesh>&,
             const dictionary&
         );
 
@@ -103,8 +103,8 @@ public:
             const
             CFDHAMsolidTemperatureTransferCoeffInteriorFvPatchScalarField&,
             const fvPatch&,
-            const DimensionedField<scalar, volMesh>&,
-            const fvPatchFieldMapper&
+            const DimensionedField<scalar, fvMesh>&,
+            const fieldMapper&
         );
 
         //- Disallow copy without setting internal field reference
@@ -130,13 +130,13 @@ public:
         CFDHAMsolidTemperatureTransferCoeffInteriorFvPatchScalarField
         (
             const CFDHAMsolidTemperatureTransferCoeffInteriorFvPatchScalarField&,
-            const DimensionedField<scalar, volMesh>&
+            const DimensionedField<scalar, fvMesh>&
         );
 
         //- Construct and return a clone setting internal field reference
         virtual tmp<fvPatchScalarField> clone
         (
-            const DimensionedField<scalar, volMesh>& iF
+            const DimensionedField<scalar, fvMesh>& iF
         ) const
         {
             return tmp<fvPatchScalarField>

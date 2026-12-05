@@ -130,7 +130,7 @@ void Foam::blendingLayer::initialize()
     Info << "blendingLayer alphaCoeffU: " << alphaCoeffU << endl; 
     Info << "blendingLayer alphaCoeffT: " << alphaCoeffT << endl; 
 
-    meshSearch ms(mesh_);
+    const meshSearch& ms = meshSearch::New(mesh_);
     
     const vectorField &centres = mesh_.C();
     scalar minX = mesh_.bounds().min().x();
@@ -146,7 +146,7 @@ void Foam::blendingLayer::initialize()
 
     forAll(patchID_WENS,i)
     {
-        patchID_WENS[i] = mesh_.boundaryMesh().findIndex(patches[i]);
+        patchID_WENS[i] = mesh_.poly().boundary().findIndex(patches[i]);
         
         startFace[Pstream::myProcNo()].append(mesh_.boundary()[patchID_WENS[i]].start()); //local startFace for this patch
         nFaces[Pstream::myProcNo()].append(mesh_.boundary()[patchID_WENS[i]].size()); //local total face number for this patch        
@@ -227,13 +227,22 @@ void Foam::blendingLayer::initialize()
         }
         forAll(nearest_, i)
         {
-            label found = ms.findNearestBoundaryFace(pointsOnBoundaries_All[proci][i].second());
-            
             label patchId = pointsOnBoundaries_All[proci][i].first();
             label startFace_ = startFace[Pstream::myProcNo()][patchId];
-            nearest_[i].first() = magSqr(pointsOnBoundaries_All[proci][i].second() - 
-                                            mesh_.boundary()[patchID_WENS[patchId]].Cf()[found-startFace_]);
-            nearest_[i].second() = found;
+            const vectorField& pCf = mesh_.boundary()[patchID_WENS[patchId]].Cf();
+            const point& queryPt = pointsOnBoundaries_All[proci][i].second();
+            scalar bestDistSqr = great;
+            label bestLocal = -1;
+            forAll(pCf, fi)
+            {
+                scalar d2 = magSqr(queryPt - pCf[fi]);
+                if (d2 < bestDistSqr) { bestDistSqr = d2; bestLocal = fi; }
+            }
+            if (bestLocal >= 0)
+            {
+                nearest_[i].first() = bestDistSqr;
+                nearest_[i].second() = startFace_ + bestLocal;
+            }
         }
 
         Pstream::listCombineGather(nearest_, nearestEqOp());
@@ -282,16 +291,16 @@ void Foam::blendingLayer::getValues(volVectorField& USource_, const volVectorFie
     
     label patchId = -1;
     
-    patchId = mesh_.boundaryMesh().findIndex("west");
+    patchId = mesh_.poly().boundary().findIndex("west");
     List<vector> UTarget_W = U.boundaryField()[patchId];
     
-    patchId = mesh_.boundaryMesh().findIndex("east");
+    patchId = mesh_.poly().boundary().findIndex("east");
     List<vector> UTarget_E = U.boundaryField()[patchId];
     
-    patchId = mesh_.boundaryMesh().findIndex("north");
+    patchId = mesh_.poly().boundary().findIndex("north");
     List<vector> UTarget_N = U.boundaryField()[patchId];
         
-    patchId = mesh_.boundaryMesh().findIndex("south");
+    patchId = mesh_.poly().boundary().findIndex("south");
     List<vector> UTarget_S = U.boundaryField()[patchId];
 
     forAll (centres, cellI)
@@ -358,16 +367,16 @@ void Foam::blendingLayer::getValues(volScalarField& TSource_, const volScalarFie
     
     label patchId = -1;
     
-    patchId = mesh_.boundaryMesh().findIndex("west");
+    patchId = mesh_.poly().boundary().findIndex("west");
     List<scalar> TTarget_W = T.boundaryField()[patchId];
     
-    patchId = mesh_.boundaryMesh().findIndex("east");
+    patchId = mesh_.poly().boundary().findIndex("east");
     List<scalar> TTarget_E = T.boundaryField()[patchId];
     
-    patchId = mesh_.boundaryMesh().findIndex("north");
+    patchId = mesh_.poly().boundary().findIndex("north");
     List<scalar> TTarget_N = T.boundaryField()[patchId];
         
-    patchId = mesh_.boundaryMesh().findIndex("south");
+    patchId = mesh_.poly().boundary().findIndex("south");
     List<scalar> TTarget_S = T.boundaryField()[patchId];
 
     forAll (centres, cellI)

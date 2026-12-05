@@ -320,7 +320,7 @@ Foam::vegetation::simplifiedVegetation::~simplifiedVegetation()
 void Foam::vegetation::simplifiedVegetation::radiation()
 {
     const fvMesh& vegiMesh = mesh_.time().lookupObject<fvMesh>("vegetation");
-    const label patchi = vegiMesh.boundaryMesh().findIndex("air_to_vegetation");
+    const label patchi = vegiMesh.boundary().findIndex("air_to_vegetation");
     const fvPatch& vegiPatch = vegiMesh.boundary()[patchi];
 
     scalarField vegiPatchQr = vegiPatch.lookupPatchField<volScalarField, scalar>("qr");
@@ -374,7 +374,7 @@ void Foam::vegetation::simplifiedVegetation::radiation()
     timestep = timestep % timestepsInADay_;
     //Info << ", 2 timestep: " << timestep << endl;
     */
-    scalarList divqrswi =  divqrsw[lo]*(1-hi_fraction) + divqrsw[hi]*(hi_fraction); // [W/m3]
+    scalarList divqrswi(divqrsw[lo].size()); forAll(divqrswi, di) { divqrswi[di] = divqrsw[lo][di]*(1 - hi_fraction) + divqrsw[hi][di]*hi_fraction; } // [W/m3]
 
     // radiation density inside vegetation
     forAll(LAD_, cellI)
@@ -476,7 +476,7 @@ void Foam::vegetation::simplifiedVegetation::calculate(volVectorField& U, volSca
          << "k, iteration i=0" << endl;
 
 //    const fvMesh& vegiMesh = mesh_.time().lookupObject<fvMesh>("vegetation");
-//    const label patchi = vegiMesh.boundaryMesh().findPatchID("air_to_vegetation");
+//    const label patchi = vegiMesh.boundary().findPatchID("air_to_vegetation");
 //    const fvPatch& vegiPatch = vegiMesh.boundary()[patchi];
 //    scalarField vegiPatchQs = vegiPatch.lookupPatchField<volScalarField, scalar>("qs");
 //    scalar integrateQs = gSum(vegiPatch.magSf() * vegiPatchQs);

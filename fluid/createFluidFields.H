@@ -20,7 +20,7 @@ List<scalar> initialMassFluid(fluidRegions.size());
 
 PtrList<pressureReference> pressureReferenceFluid(fluidRegions.size());
 
-PtrList<IOMRFZoneList> MRFfluid(fluidRegions.size());
+
 
 PtrList<volVectorField> netForceFluid(fluidRegions.size());
 
@@ -291,16 +291,10 @@ forAll(fluidRegions, i)
         (
             thermoFluid[i].p(),
             p_rghFluid[i],
-            fluidRegions[i].solution().dict().subDict("SIMPLE")
+            fluidRegions[i].solution().subDict("SIMPLE")
         )
     );
 
-    Info<< "    Adding MRF\n" << endl;
-    MRFfluid.set
-    (
-        i,
-        new IOMRFZoneList(fluidRegions[i])
-    );
 
 }
 

@@ -105,7 +105,7 @@ Foam::tmp<Foam::volScalarField> Foam::solarLoad::noSolarLoad::Rp() const
 }
 
 
-Foam::tmp<Foam::DimensionedField<Foam::scalar, Foam::volMesh>>
+Foam::tmp<Foam::DimensionedField<Foam::scalar, Foam::fvMesh>>
 Foam::solarLoad::noSolarLoad::Ru() const
 {
     return tmp<volScalarField::Internal>

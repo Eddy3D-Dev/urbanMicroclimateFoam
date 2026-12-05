@@ -36,7 +36,7 @@ Foam::mappedLeafTempFvPatchScalarField::
 mappedLeafTempFvPatchScalarField
 (
     const fvPatch& p,
-    const DimensionedField<scalar, volMesh>& iF
+    const DimensionedField<scalar, fvMesh>& iF
 )
 :
     fixedValueFvPatchScalarField(p, iF),
@@ -49,14 +49,14 @@ Foam::mappedLeafTempFvPatchScalarField::
 mappedLeafTempFvPatchScalarField
 (
     const fvPatch& p,
-    const DimensionedField<scalar, volMesh>& iF,
+    const DimensionedField<scalar, fvMesh>& iF,
     const dictionary& dict
 )
 :
     fixedValueFvPatchScalarField(p, iF, dict),
     fieldName_(dict.lookupOrDefault<word>("field", iF.name()))
 {
-    if (!isA<mappedInternalPatchBase>(p.patch()))
+    if (!isA<mappedInternalPatchBase>(p.poly()))
     {
         FatalIOErrorInFunction(dict)
             << "Field " << iF.name() << " on patch " << p.name()
@@ -71,7 +71,7 @@ mappedLeafTempFvPatchScalarField
 (
     const mappedLeafTempFvPatchScalarField& ptf,
     const fvPatch& p,
-    const DimensionedField<scalar, volMesh>& iF,
+    const DimensionedField<scalar, fvMesh>& iF,
     const fieldMapper& mapper
 )
 :
@@ -84,7 +84,7 @@ Foam::mappedLeafTempFvPatchScalarField::
 mappedLeafTempFvPatchScalarField
 (
     const mappedLeafTempFvPatchScalarField& ptf,
-    const DimensionedField<scalar, volMesh>& iF
+    const DimensionedField<scalar, fvMesh>& iF
 )
 :
     fixedValueFvPatchScalarField(ptf, iF),
@@ -97,7 +97,7 @@ mappedLeafTempFvPatchScalarField
 const Foam::mappedInternalPatchBase&
 Foam::mappedLeafTempFvPatchScalarField::mapper() const
 {
-    return refCast<const mappedInternalPatchBase>(this->patch().patch());
+    return refCast<const mappedInternalPatchBase>(this->patch().poly());
 }
 
 

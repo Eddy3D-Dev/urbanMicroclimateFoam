@@ -25,7 +25,7 @@ License
 
 #include "CFDHAMsolidTemperatureTransferCoeffFvPatchScalarField.H"
 #include "addToRunTimeSelectionTable.H"
-#include "fvPatchFieldMapper.H"
+#include "fieldMapper.H"
 #include "volFields.H"
 #include "mappedPatchBase.H" //v12: needed for vegetation→solid mapping via ad-hoc mapper
 #include "mappedFvPatchBaseBase.H" //v12: for solid↔air fvPatch mapper
@@ -51,7 +51,7 @@ CFDHAMsolidTemperatureTransferCoeffFvPatchScalarField::
 CFDHAMsolidTemperatureTransferCoeffFvPatchScalarField
 (
     const fvPatch& p,
-    const DimensionedField<scalar, volMesh>& iF
+    const DimensionedField<scalar, fvMesh>& iF
 )
 :
     mixedFvPatchScalarField(p, iF),
@@ -76,8 +76,8 @@ CFDHAMsolidTemperatureTransferCoeffFvPatchScalarField
 (
     const CFDHAMsolidTemperatureTransferCoeffFvPatchScalarField& psf,
     const fvPatch& p,
-    const DimensionedField<scalar, volMesh>& iF,
-    const fvPatchFieldMapper& mapper
+    const DimensionedField<scalar, fvMesh>& iF,
+    const fieldMapper& mapper
 )
 :
     mixedFvPatchScalarField(psf, p, iF, mapper),
@@ -97,7 +97,7 @@ CFDHAMsolidTemperatureTransferCoeffFvPatchScalarField::
 CFDHAMsolidTemperatureTransferCoeffFvPatchScalarField
 (
     const fvPatch& p,
-    const DimensionedField<scalar, volMesh>& iF,
+    const DimensionedField<scalar, fvMesh>& iF,
     const dictionary& dict
 )
 :
@@ -112,7 +112,7 @@ CFDHAMsolidTemperatureTransferCoeffFvPatchScalarField
     qsNbr(Zero),
     timeOfLastRadUpdate(-1.0)
 {
-    //v8: if (!isA<mappedPatchBase>(this->patch().patch()))
+    //v8: if (!isA<mappedPatchBase>(this->patch().poly()))
     if (!isA<mappedFvPatchBaseBase>(this->patch()))
     {
         FatalErrorInFunction
@@ -146,7 +146,7 @@ CFDHAMsolidTemperatureTransferCoeffFvPatchScalarField::
 CFDHAMsolidTemperatureTransferCoeffFvPatchScalarField
 (
     const CFDHAMsolidTemperatureTransferCoeffFvPatchScalarField& psf,
-    const DimensionedField<scalar, volMesh>& iF
+    const DimensionedField<scalar, fvMesh>& iF
 )
 :
     mixedFvPatchScalarField(psf, iF),
@@ -178,7 +178,7 @@ void CFDHAMsolidTemperatureTransferCoeffFvPatchScalarField::updateCoeffs()
 
     // Get the mapper and the neighbouring patch
     //v8: const mappedPatchBase& mpp =
-    //v8:     refCast<const mappedPatchBase>(patch().patch());
+    //v8:     refCast<const mappedPatchBase>(patch().poly());
     //v8: const fvMesh& nbrMesh = refCast<const fvMesh>(mpp.sampleMesh());
     //v8: const fvPatch& nbrPatch =
     //v8:     refCast<const fvMesh>(nbrMesh).boundary()[mpp.samplePolyPatch().index()];
@@ -400,7 +400,7 @@ void CFDHAMsolidTemperatureTransferCoeffFvPatchScalarField::updateCoeffs()
 
             const word& nbrPatchName = nbrPatch.name();
 
-            const label patchi = vegiMesh.boundaryMesh().findIndex(nbrPatchName);
+            const label patchi = vegiMesh.boundary().findIndex(nbrPatchName);
 
             const fvPatch& vegiNbrPatch =
                 refCast<const fvMesh>(vegiMesh).boundary()[patchi];
@@ -411,9 +411,9 @@ void CFDHAMsolidTemperatureTransferCoeffFvPatchScalarField::updateCoeffs()
             directMapperDict.add("matchTolerance", 0.1); // Eddy3D: 0.1 not 0.05 - real urban solid/veg pairs sit ~2% of scale apart, keep the margin
             const mappedPatchBase directMapper
             (
-                patch().patch(),
+                patch().poly(),
                 directMapperDict,
-                true
+                mappedPatchBase::transformType::none
             );
 
             if (qrNbrName_ != "none")

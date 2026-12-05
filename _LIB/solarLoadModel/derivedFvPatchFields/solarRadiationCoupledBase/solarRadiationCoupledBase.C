@@ -37,21 +37,14 @@ namespace Foam
 {
     defineTypeNameAndDebug(solarRadiationCoupledBase, 0);
 
-    template<>
-    const char* Foam::NamedEnum
-    <
-        Foam::solarRadiationCoupledBase::albedoMethodType,
-        2
-    >::names[] =
-    {
-        "solidRadiation",
-        "lookup"
-    };
-}
-
+    }
 
 const Foam::NamedEnum<Foam::solarRadiationCoupledBase::albedoMethodType, 2>
-    Foam::solarRadiationCoupledBase::albedoMethodTypeNames_;
+    Foam::solarRadiationCoupledBase::albedoMethodTypeNames_
+{
+    "solidRadiation",
+    "lookup"
+};
 
 
 // * * * * * * * * * * * * * * * * Constructors  * * * * * * * * * * * * * * //
@@ -122,7 +115,7 @@ Foam::solarRadiationCoupledBase::solarRadiationCoupledBase
             }
             else
             {
-                albedo_ = scalarField("albedo", unitFraction,dict, patch_.size());
+                albedo_ = scalarField("albedo", units::fraction,dict, patch_.size());
             }
         }
         break;
@@ -180,7 +173,7 @@ Foam::tmp<Foam::scalarField> Foam::solarRadiationCoupledBase::albedo() const
             FatalErrorInFunction
                 << "Unimplemented method " << method_ << endl
                 << "Please set 'albedo' to one of "
-                << albedoMethodTypeNames_.toc()
+                << "solidRadiation or lookup"
                 << exit(FatalError);
         }
         break;

@@ -25,7 +25,7 @@ License
 
 #include "CFDHAMsolidMoistureCoupledMixedFvPatchScalarField.H"
 #include "addToRunTimeSelectionTable.H"
-#include "fvPatchFieldMapper.H"
+#include "fieldMapper.H"
 #include "volFields.H"
 //#include "mappedPatchBase.H" //v8
 #include "mappedFvPatchBaseBase.H" //v12
@@ -45,7 +45,7 @@ CFDHAMsolidMoistureCoupledMixedFvPatchScalarField::
 CFDHAMsolidMoistureCoupledMixedFvPatchScalarField
 (
     const fvPatch& p,
-    const DimensionedField<scalar, volMesh>& iF
+    const DimensionedField<scalar, fvMesh>& iF
 )
 :
     mixedFvPatchScalarField(p, iF)
@@ -61,8 +61,8 @@ CFDHAMsolidMoistureCoupledMixedFvPatchScalarField
 (
     const CFDHAMsolidMoistureCoupledMixedFvPatchScalarField& psf,
     const fvPatch& p,
-    const DimensionedField<scalar, volMesh>& iF,
-    const fvPatchFieldMapper& mapper
+    const DimensionedField<scalar, fvMesh>& iF,
+    const fieldMapper& mapper
 )
 :
     mixedFvPatchScalarField(psf, p, iF, mapper)
@@ -73,13 +73,13 @@ CFDHAMsolidMoistureCoupledMixedFvPatchScalarField::
 CFDHAMsolidMoistureCoupledMixedFvPatchScalarField
 (
     const fvPatch& p,
-    const DimensionedField<scalar, volMesh>& iF,
+    const DimensionedField<scalar, fvMesh>& iF,
     const dictionary& dict
 )
 :
     mixedFvPatchScalarField(p, iF)
 {
-    //v8: if (!isA<mappedPatchBase>(this->patch().patch()))
+    //v8: if (!isA<mappedPatchBase>(this->patch().poly()))
     if (!isA<mappedFvPatchBaseBase>(this->patch()))
     {
         FatalErrorInFunction
@@ -113,7 +113,7 @@ CFDHAMsolidMoistureCoupledMixedFvPatchScalarField::
 CFDHAMsolidMoistureCoupledMixedFvPatchScalarField
 (
     const CFDHAMsolidMoistureCoupledMixedFvPatchScalarField& psf,
-    const DimensionedField<scalar, volMesh>& iF
+    const DimensionedField<scalar, fvMesh>& iF
 )
 :
     mixedFvPatchScalarField(psf, iF)
@@ -136,7 +136,7 @@ void CFDHAMsolidMoistureCoupledMixedFvPatchScalarField::updateCoeffs()
 
     // Get the mapper and the neighbouring patch
     //v8: const mappedPatchBase& mpp =
-    //v8:     refCast<const mappedPatchBase>(patch().patch());
+    //v8:     refCast<const mappedPatchBase>(patch().poly());
     //v8: const fvMesh& nbrMesh = refCast<const fvMesh>(mpp.sampleMesh());
     //v8: const fvPatch& nbrPatch =
     //v8:     refCast<const fvMesh>(nbrMesh).boundary()[mpp.samplePolyPatch().index()];

@@ -1,5 +1,5 @@
 
-const polyBoundaryMesh& patches = mesh.boundaryMesh();
+const polyBoundaryMesh& patches = mesh.poly().boundary();
 
 // Determine mesh bounding boxes:
 List<treeBoundBox> meshBb

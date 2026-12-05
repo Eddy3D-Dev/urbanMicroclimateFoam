@@ -25,7 +25,7 @@ License
 
 #include "CFDHAMsolidMoistureCoupledImpermeableFvPatchScalarField.H"
 #include "addToRunTimeSelectionTable.H"
-#include "fvPatchFieldMapper.H"
+#include "fieldMapper.H"
 #include "volFields.H"
 //#include "mappedPatchBase.H" //v8
 #include "mappedFvPatchBaseBase.H" //v12
@@ -45,7 +45,7 @@ CFDHAMsolidMoistureCoupledImpermeableFvPatchScalarField::
 CFDHAMsolidMoistureCoupledImpermeableFvPatchScalarField
 (
     const fvPatch& p,
-    const DimensionedField<scalar, volMesh>& iF
+    const DimensionedField<scalar, fvMesh>& iF
 )
 :
     mixedFvPatchScalarField(p, iF)
@@ -61,8 +61,8 @@ CFDHAMsolidMoistureCoupledImpermeableFvPatchScalarField
 (
     const CFDHAMsolidMoistureCoupledImpermeableFvPatchScalarField& psf,
     const fvPatch& p,
-    const DimensionedField<scalar, volMesh>& iF,
-    const fvPatchFieldMapper& mapper
+    const DimensionedField<scalar, fvMesh>& iF,
+    const fieldMapper& mapper
 )
 :
     mixedFvPatchScalarField(psf, p, iF, mapper)
@@ -73,13 +73,13 @@ CFDHAMsolidMoistureCoupledImpermeableFvPatchScalarField::
 CFDHAMsolidMoistureCoupledImpermeableFvPatchScalarField
 (
     const fvPatch& p,
-    const DimensionedField<scalar, volMesh>& iF,
+    const DimensionedField<scalar, fvMesh>& iF,
     const dictionary& dict
 )
 :
     mixedFvPatchScalarField(p, iF)
 {
-    //v8: if (!isA<mappedPatchBase>(this->patch().patch()))
+    //v8: if (!isA<mappedPatchBase>(this->patch().poly()))
     if (!isA<mappedFvPatchBaseBase>(this->patch()))
     {
         FatalErrorInFunction
@@ -113,7 +113,7 @@ CFDHAMsolidMoistureCoupledImpermeableFvPatchScalarField::
 CFDHAMsolidMoistureCoupledImpermeableFvPatchScalarField
 (
     const CFDHAMsolidMoistureCoupledImpermeableFvPatchScalarField& psf,
-    const DimensionedField<scalar, volMesh>& iF
+    const DimensionedField<scalar, fvMesh>& iF
 )
 :
     mixedFvPatchScalarField(psf, iF)
@@ -136,7 +136,7 @@ void CFDHAMsolidMoistureCoupledImpermeableFvPatchScalarField::updateCoeffs()
 
     // Get the coupling information from the mappedPatchBase
 /*    const mappedPatchBase& mpp =
-        refCast<const mappedPatchBase>(patch().patch());
+        refCast<const mappedPatchBase>(patch().poly());
     const polyMesh& nbrMesh = mpp.nbrMesh();
     const label samplePatchI = mpp.samplePolyPatch().index();
     const fvPatch& nbrPatch =

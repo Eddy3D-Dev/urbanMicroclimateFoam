@@ -25,7 +25,7 @@ License
 
 #include "CFDHAMsolidTemperatureTransferCoeffInteriorFvPatchScalarField.H"
 #include "addToRunTimeSelectionTable.H"
-#include "fvPatchFieldMapper.H"
+#include "fieldMapper.H"
 #include "volFields.H"
 #include "fixedValueFvPatchFields.H"
 #include "Function1.H"
@@ -45,7 +45,7 @@ CFDHAMsolidTemperatureTransferCoeffInteriorFvPatchScalarField::
 CFDHAMsolidTemperatureTransferCoeffInteriorFvPatchScalarField
 (
     const fvPatch& p,
-    const DimensionedField<scalar, volMesh>& iF
+    const DimensionedField<scalar, fvMesh>& iF
 )
 :
     mixedFvPatchScalarField(p, iF),
@@ -63,8 +63,8 @@ CFDHAMsolidTemperatureTransferCoeffInteriorFvPatchScalarField
 (
     const CFDHAMsolidTemperatureTransferCoeffInteriorFvPatchScalarField& psf,
     const fvPatch& p,
-    const DimensionedField<scalar, volMesh>& iF,
-    const fvPatchFieldMapper& mapper
+    const DimensionedField<scalar, fvMesh>& iF,
+    const fieldMapper& mapper
 )
 :
     mixedFvPatchScalarField(psf, p, iF, mapper),
@@ -77,7 +77,7 @@ CFDHAMsolidTemperatureTransferCoeffInteriorFvPatchScalarField::
 CFDHAMsolidTemperatureTransferCoeffInteriorFvPatchScalarField
 (
     const fvPatch& p,
-    const DimensionedField<scalar, volMesh>& iF,
+    const DimensionedField<scalar, fvMesh>& iF,
     const dictionary& dict
 )
 :
@@ -108,7 +108,7 @@ CFDHAMsolidTemperatureTransferCoeffInteriorFvPatchScalarField::
 CFDHAMsolidTemperatureTransferCoeffInteriorFvPatchScalarField
 (
     const CFDHAMsolidTemperatureTransferCoeffInteriorFvPatchScalarField& psf,
-    const DimensionedField<scalar, volMesh>& iF
+    const DimensionedField<scalar, fvMesh>& iF
 )
 :
     mixedFvPatchScalarField(psf, iF),

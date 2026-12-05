@@ -15,7 +15,7 @@
     volScalarField& p = thermo.p();
     const volScalarField& psi = thermo.psi();
 
-    IOMRFZoneList& MRF = MRFfluid[i];
+    const MRFZones& MRF = MRFZones::New(fluidRegions[i]);
     Foam::fvModels& fvModels = Foam::fvModels::New(mesh);
     Foam::fvConstraints& fvConstraints = Foam::fvConstraints::New(mesh);
 

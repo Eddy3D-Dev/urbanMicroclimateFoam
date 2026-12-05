@@ -35,7 +35,7 @@ Foam::readFieldFvPatchScalarField::
 readFieldFvPatchScalarField
 (
     const fvPatch& p,
-    const DimensionedField<scalar, volMesh>& iF
+    const DimensionedField<scalar, fvMesh>& iF
 )
 :
     fixedValueFvPatchScalarField(p, iF),
@@ -51,7 +51,7 @@ readFieldFvPatchScalarField
 (
     const readFieldFvPatchScalarField& ptf,
     const fvPatch& p,
-    const DimensionedField<scalar, volMesh>& iF,
+    const DimensionedField<scalar, fvMesh>& iF,
     const fieldMapper& mapper
 )
 :
@@ -66,7 +66,7 @@ Foam::readFieldFvPatchScalarField::
 readFieldFvPatchScalarField
 (
     const fvPatch& p,
-    const DimensionedField<scalar, volMesh>& iF,
+    const DimensionedField<scalar, fvMesh>& iF,
     const dictionary& dict
 )
 :
@@ -83,7 +83,7 @@ Foam::readFieldFvPatchScalarField::
 readFieldFvPatchScalarField
 (
     const readFieldFvPatchScalarField& ptf,
-    const DimensionedField<scalar, volMesh>& iF
+    const DimensionedField<scalar, fvMesh>& iF
 )
 :
     fixedValueFvPatchScalarField(ptf, iF),
@@ -135,7 +135,7 @@ void Foam::readFieldFvPatchScalarField::updateCoeffs()
                 )            
             );
             scalar ratio = (timeValue-moduloTest*inputTimeStep)/inputTimeStep;
-            Target = Target*(1-ratio) + Target_B*(ratio);       
+            forAll(Target, ti) { Target[ti] = Target[ti]*(1 - ratio) + Target_B[ti]*ratio; }       
         }
         //////////////////////////////////////////////////////////
 

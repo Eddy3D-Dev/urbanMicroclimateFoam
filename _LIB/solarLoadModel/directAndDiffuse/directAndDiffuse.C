@@ -60,13 +60,13 @@ namespace Foam
 
 void Foam::solarLoad::directAndDiffuse::initialise()
 {
-    const polyBoundaryMesh& coarsePatches = coarseMesh_.boundaryMesh();
+    const polyBoundaryMesh& coarsePatches = coarseMesh_.poly().boundary();
     const volScalarField::Boundary& qsp = qs_.boundaryField();
 
     label count = 0;
     forAll(qsp, patchI)
     {
-        //const polyPatch& pp = mesh_.boundaryMesh()[patchI];
+        //const polyPatch& pp = mesh_.poly().boundary()[patchI];
         const fvPatchScalarField& qsPatchI = qsp[patchI];
 
         if ((isA<fixedValueFvPatchScalarField>(qsPatchI)))
@@ -646,7 +646,7 @@ void Foam::solarLoad::directAndDiffuse::calculate()
 
         const scalarList& Hoi = qsp.qso();
 
-        const polyPatch& pp = coarseMesh_.boundaryMesh()[patchID]; 
+        const polyPatch& pp = coarseMesh_.poly().boundary()[patchID]; 
         const labelList& coarsePatchFace = coarseMesh_.patchFaceMap()[patchID]; 
 
         scalarList Aave(pp.size(), 0.0);
@@ -898,7 +898,7 @@ void Foam::solarLoad::directAndDiffuse::calculate()
     forAll(selectedPatches_, i)
     {
         const label patchID = selectedPatches_[i];
-        const polyPatch& pp = mesh_.boundaryMesh()[patchID];
+        const polyPatch& pp = mesh_.poly().boundary()[patchID];
         if (pp.size() > 0)
         {
             scalarField& qsp = qsBf[patchID];
@@ -994,7 +994,7 @@ Foam::tmp<Foam::volScalarField> Foam::solarLoad::directAndDiffuse::Rp() const
 }
 
 
-Foam::tmp<Foam::DimensionedField<Foam::scalar, Foam::volMesh>>
+Foam::tmp<Foam::DimensionedField<Foam::scalar, Foam::fvMesh>>
 Foam::solarLoad::directAndDiffuse::Ru() const
 {
     return tmp<volScalarField::Internal>

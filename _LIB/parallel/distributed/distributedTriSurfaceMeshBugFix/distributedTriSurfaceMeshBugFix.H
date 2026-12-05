@@ -2,7 +2,7 @@
   =========                 |
   \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
    \\    /   O peration     | Website:  https://openfoam.org
-    \\  /    A nd           | Copyright (C) 2011-2018 OpenFOAM Foundation
+    \\  /    A nd           | Copyright (C) 2011-2025 OpenFOAM Foundation
      \\/     M anipulation  |
 -------------------------------------------------------------------------------
 License
@@ -22,7 +22,7 @@ License
     along with OpenFOAM.  If not, see <http://www.gnu.org/licenses/>.
 
 Class
-    Foam::distributedTriSurfaceMesh
+    Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix
 
 Description
     IOoject and searching on distributed triSurface. All processor hold
@@ -41,14 +41,14 @@ Description
     - frozen : no change
 
 SourceFiles
-    distributedTriSurfaceMesh.C
+    distributedTriSurfaceMeshBugFix.C
 
 \*---------------------------------------------------------------------------*/
 
 #ifndef distributedTriSurfaceMeshBugFix_H
 #define distributedTriSurfaceMeshBugFix_H
 
-#include "triSurfaceMesh.H"
+#include "triSurface_searchableSurface.H"
 #include "IOdictionary.H"
 #include "Pair.H"
 #include "globalIndex.H"
@@ -66,14 +66,16 @@ typedef Pair<point> segment;
 template<>
 inline bool contiguous<segment>() {return contiguous<point>();}
 
+namespace searchableSurfaces
+{
 
 /*---------------------------------------------------------------------------*\
-                   Class distributedTriSurfaceMesh Declaration
+                  Class distributedTriSurfaceMeshBugFix Declaration
 \*---------------------------------------------------------------------------*/
 
 class distributedTriSurfaceMeshBugFix
 :
-    public triSurfaceMesh
+    public triSurface
 {
 public:
 
@@ -88,9 +90,10 @@ public:
 
         static const NamedEnum<distributionType, 3> distributionTypeNames_;
 
+
 private:
 
-    // Private member data
+    // Private Data
 
         //- Merging distance
         scalar mergeDist_;
@@ -130,7 +133,7 @@ private:
 
             //- Split segment into subsegments overlapping the processor
             //  bounding box.
-            // void Foam::distributedTriSurfaceMesh::splitSegment
+            // void Foam::distributedTriSurfaceMeshBugFix::splitSegment
             //(
             //    const label segmentI,
             //    const point& start,
@@ -213,7 +216,7 @@ private:
             //- Finds new bounds based on an independent decomposition.
             List<List<treeBoundBox>> independentlyDistributedBbs
             (
-                const triSurface&
+                const Foam::triSurface&
             );
 
             //- Does any part of triangle overlap bb.
@@ -228,7 +231,7 @@ private:
             //- Find points used in subset
             static void subsetMeshMap
             (
-                const triSurface& s,
+                const Foam::triSurface& s,
                 const boolList& include,
                 const label nIncluded,
                 labelList& newToOldPoints,
@@ -237,27 +240,27 @@ private:
             );
 
             //- Construct subsetted surface
-            static triSurface subsetMesh
+            static Foam::triSurface subsetMesh
             (
-                const triSurface& s,
+                const Foam::triSurface& s,
                 const labelList& newToOldPoints,
                 const labelList& oldToNewPoints,
                 const labelList& newToOldFaces
             );
 
             //- Subset given marked faces
-            static triSurface subsetMesh
+            static Foam::triSurface subsetMesh
             (
-                const triSurface& s,
+                const Foam::triSurface& s,
                 const boolList& include,
                 labelList& newToOldPoints,
                 labelList& newToOldFaces
             );
 
             //- Subset given marked faces
-            static triSurface subsetMesh
+            static Foam::triSurface subsetMesh
             (
-                const triSurface& s,
+                const Foam::triSurface& s,
                 const labelList& newToOldFaces,
                 labelList& newToOldPoints
             );
@@ -301,7 +304,7 @@ public:
         distributedTriSurfaceMeshBugFix
         (
             const IOobject&,
-            const triSurface&,
+            const Foam::triSurface&,
             const dictionary& dict
         );
 
@@ -315,6 +318,9 @@ public:
             const IOobject& io,
             const dictionary& dict
         );
+
+        //- Disallow default bitwise copy construction
+        distributedTriSurfaceMeshBugFix(const distributedTriSurfaceMeshBugFix&) = delete;
 
 
     //- Destructor
@@ -344,6 +350,9 @@ public:
             {
                 return globalTris().size();
             }
+
+            //- Does any part of the surface overlap the supplied bound box?
+            using triSurface::overlaps;
 
             virtual void findNearest
             (
@@ -423,9 +432,9 @@ public:
             virtual void getField(const List<pointIndexHit>&, labelList&) const;
 
             //- Subset the part of surface that is overlapping bounds.
-            static triSurface overlappingSurface
+            static Foam::triSurface overlappingSurface
             (
-                const triSurface&,
+                const Foam::triSurface&,
                 const List<treeBoundBox>&,
                 labelList& subPointMap,
                 labelList& subFaceMap
@@ -439,7 +448,7 @@ public:
         // regIOobject implementation
 
             //- Write using given format, version and compression
-            //  Do not use the triSurfaceMesh::writeObject since it
+            //  Do not use the triSurface::writeObject since it
             //  would filter out empty regions. These need to be preserved
             //  in case we want to make decisions based on the number of
             //  regions.
@@ -465,15 +474,18 @@ public:
 };
 
 
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+} // End of namespace searchableSurfaces
+
 //- Trait for obtaining global status
 template<>
-struct typeGlobal<distributedTriSurfaceMeshBugFix>
+struct typeGlobal<searchableSurfaces::distributedTriSurfaceMeshBugFix>
 {
     static const bool global = false;
 };
 
-
-// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+using searchableSurfaces::distributedTriSurfaceMeshBugFix;
 
 } // End namespace Foam
 

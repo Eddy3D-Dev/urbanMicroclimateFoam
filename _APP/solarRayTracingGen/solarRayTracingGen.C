@@ -47,7 +47,7 @@ Description
 #include "uindirectPrimitivePatch.H"
 #include "DynamicField.H"
 #include "IFstream.H"
-#include "unitConversion.H"
+#include "mathematicalConstants.H"
 
 #include "mathematicalConstants.H"
 #include "scalarMatrices.H"
@@ -64,8 +64,8 @@ Description
 #include "wallFvPatch.H"
 #include "mappedInternalFvPatch.H"
 
-#include "unitConversion.H"
-#include "dimensionSets.H"
+#include "mathematicalConstants.H"
+#include "dimensions.H"
 #include "polygonTriangulate.H"
 #include "randomGenerator.H"
 
@@ -172,6 +172,7 @@ int main(int argc, char *argv[])
     #include "addRegionOption.H"
     #include "setRootCase.H"
     #include "createTime.H"
+    Foam::libs.open("libsolarLoad.so");
     #include "createRegionMeshNoChangers.H"
     
     // Read view factor dictionary
@@ -309,8 +310,8 @@ int main(int argc, char *argv[])
     label nFineFaces = 0;        //total number of fine faces
     label nFineFacesTotal = 0;        //total number of fine faces including non-fixedValueFvPatchScalarField patches following advise from bug report
 
-    const polyBoundaryMesh& patches = mesh.boundaryMesh();
-    const polyBoundaryMesh& coarsePatches = coarseMesh.boundaryMesh();
+    const polyBoundaryMesh& patches = mesh.poly().boundary();
+    const polyBoundaryMesh& coarsePatches = coarseMesh.poly().boundary();
 
     labelList viewFactorsPatches(patches.size());
     labelList howManyCoarseFacesPerPatch(patches.size());
@@ -915,7 +916,7 @@ int main(int argc, char *argv[])
                 
                 cosPhi = (localCoarseSf[faceNo] & skyPos)/(mag(localCoarseSf[faceNo])*mag(skyPos) + SMALL);
                 radAngleBetween = Foam::acos( min(max(cosPhi, -1), 1) );
-                degAngleBetween = radToDeg(radAngleBetween);
+                degAngleBetween = (radAngleBetween*180.0/constant::mathematical::pi);
                 if (degAngleBetween > 90 && degAngleBetween <= 180){degAngleBetween=90 - (degAngleBetween-90);}
                 skyViewCoeff[vectorId][faceNoAll] = (1-0.5*(degAngleBetween/90)) * Idif_y[vectorId];               
  

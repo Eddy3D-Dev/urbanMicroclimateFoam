@@ -151,45 +151,37 @@ porousrealizableKE<BasicMomentumTransportModel>::porousrealizableKE
     ),
     A0_
     (
-        dimensioned<scalar>::lookupOrAddToDict("A0", this->coeffDict_, 4.0)
+        "A0", this->typeDict(type), 4.0
     ),
     C2_
     (
-        dimensioned<scalar>::lookupOrAddToDict("C2", this->coeffDict_, 1.9)
+        "C2", this->typeDict(type), 1.9
     ),
     C4_
     (
-        dimensioned<scalar>::lookupOrAddToDict("C4", this->coeffDict_, 0.9)
+        "C4", this->typeDict(type), 0.9
     ),
     C5_
     (
-        dimensioned<scalar>::lookupOrAddToDict("C5", this->coeffDict_, 0.9)
+        "C5", this->typeDict(type), 0.9
     ),
     sigmak_
     (
-        dimensioned<scalar>::lookupOrAddToDict
-        (
-            "sigmak",
-            this->coeffDict_,
-            1.0
-        )
+        "sigmak", this->typeDict(type), 1.0
+        
     ),
     sigmaEps_
     (
-        dimensioned<scalar>::lookupOrAddToDict
-        (
-            "sigmaEps",
-            this->coeffDict_,
-            1.2
-        )
+        "sigmaEps", this->typeDict(type), 1.2
+        
     ),
     betaP_
     (
-        dimensioned<scalar>::lookupOrAddToDict("betaP", this->coeffDict_, 1.0)
+        "betaP", this->typeDict(type), 1.0
     ),
     betaD_
     (
-        dimensioned<scalar>::lookupOrAddToDict("betaD", this->coeffDict_, 5.1)
+        "betaD", this->typeDict(type), 5.1
     ),
     Cd_(0.2),
     k_
@@ -251,11 +243,6 @@ porousrealizableKE<BasicMomentumTransportModel>::porousrealizableKE
     Cd_ = vegCoeffs.lookupOrDefault<scalar>("Cd", 0.2);
 
     Info<< "Defined custom realizableKE model for porous media" << endl;
-
-    if (type == typeName)
-    {
-        this->printCoeffs(type);
-    }
 }
 
 
@@ -264,14 +251,14 @@ bool porousrealizableKE<BasicMomentumTransportModel>::read()
 {
     if (eddyViscosity<RASModel<BasicMomentumTransportModel>>::read())
     {
-        A0_.readIfPresent(this->coeffDict());
-        C2_.readIfPresent(this->coeffDict());
-        C4_.readIfPresent(this->coeffDict());
-        C5_.readIfPresent(this->coeffDict());
-        sigmak_.readIfPresent(this->coeffDict());
-        sigmaEps_.readIfPresent(this->coeffDict());
-        betaP_.readIfPresent(this->coeffDict());
-        betaD_.readIfPresent(this->coeffDict());
+        A0_.readIfPresent(this->typeDict());
+        C2_.readIfPresent(this->typeDict());
+        C4_.readIfPresent(this->typeDict());
+        C5_.readIfPresent(this->typeDict());
+        sigmak_.readIfPresent(this->typeDict());
+        sigmaEps_.readIfPresent(this->typeDict());
+        betaP_.readIfPresent(this->typeDict());
+        betaD_.readIfPresent(this->typeDict());
 
         return true;
     }
