@@ -566,8 +566,8 @@ int main(int argc, char *argv[])
     const vector ez = - g.value()/mag(g.value());
     Info << "Vertical vector : " << ez << endl;
 
-    scalar kc = coeffs.lookupOrDefault<scalar>("kc", 0.5);
-    scalar minCellSizeFactor = coeffs.lookupOrDefault<scalar>("minCellSizeFactor", 10); 
+    scalar kc = dimensionedScalar("kc", dimless, coeffs, 0.5).value();
+    scalar minCellSizeFactor = dimensionedScalar("minCellSizeFactor", dimless, coeffs, 10).value();
 
     ////////////////////////////////////////////////////////////////////////////
     ////////////////////////////////////////////////////////////////////////////
