@@ -8,7 +8,25 @@ volScalarField C_t = rho_m*cap_m + ws*cap_l;
 // enthalpy-gravity flux
 surfaceScalarField phiGT = (cap_l*fvc::interpolate(Ts-Tref)*fvc::interpolate(Krel,"Krel")*rhol*g) & mesh.Sf();
 
-if(pcEqnForm == "mixed")
+if (gpuSol.set(i))
+{
+    // same equation as below, assembled and solved on the GPU (solid/gpuSolid.H)
+    const bool mixed = (pcEqnForm == "mixed");
+    const volScalarField dTs("dTs", Ts - Tref);
+    const volScalarField gamTs("gamTs", lambda_m + (dTs*cap_v + L_v)*K_pt);
+    const volScalarField gamTsPc("gamTsPc", dTs*cap_l*Krel + (dTs*cap_v + L_v)*K_v);
+    const scalarField Ts_ss
+    (
+        (Ts_old.primitiveField() - Ts_n.primitiveField())*C_t.primitiveField()/runTime.deltaTValue()
+    );
+    gpuSol[i].solve
+    (
+        Ts, mixed ? Ts_n.primitiveField() : Ts.oldTime().primitiveField(), C_t,
+        gamTs, gamTsPc, pc, Krel, &dTs, cap_l.value()*rhol.value()*g.value(),
+        mixed ? &Ts_ss : nullptr, runTime.deltaTValue()
+    );
+}
+else if(pcEqnForm == "mixed")
 {
    dimensionedScalar rDeltaT = 1.0/runTime.deltaT();
    volScalarField Ts_sn = Ts_n*(rho_m*cap_m + ws*cap_l);

@@ -1,3 +1,4 @@
+denseLU/denseLU.C
 viewFactorSky/viewFactorSky.C
 solarLoadModel/solarLoadModel.C
 solarLoadModel/solarLoadModelNew.C

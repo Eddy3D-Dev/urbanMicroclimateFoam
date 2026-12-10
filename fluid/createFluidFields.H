@@ -24,6 +24,10 @@ PtrList<pressureReference> pressureReferenceFluid(fluidRegions.size());
 
 PtrList<volVectorField> netForceFluid(fluidRegions.size());
 
+// The air loop on a GPU, created on first use (gpuAirLoop.H)
+PtrList<gpuAirLoop> gpuAir(fluidRegions.size());
+List<bool> gpuAirRefused(fluidRegions.size(), false);
+
 // Populate fluid field pointer lists
 forAll(fluidRegions, i)
 {

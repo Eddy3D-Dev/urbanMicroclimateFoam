@@ -38,6 +38,8 @@ License
 #include "PackedBoolList.H"
 #include "PatchTools.H"
 #include "labelIOField.H"
+#include "OSspecific.H"
+#include "clockTime.H"
 #include "addToRunTimeSelectionTable.H"
 
 // * * * * * * * * * * * * * * Static Data Members * * * * * * * * * * * * * //
@@ -335,6 +337,78 @@ Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::distributeSegments
 }
 
 
+// First hits on a GPU (libumfGpuRays.so, built only where nvcc is). Serial runs only; any failure
+// returns false and the caller uses the octree. UMF_GPU_RAYS=0 turns it off, =check runs both.
+static bool gpuFindLine
+(
+    const Foam::triSurface& surf,
+    const Foam::pointField& start,
+    const Foam::pointField& end,
+    Foam::List<Foam::pointIndexHit>& info
+)
+{
+    using namespace Foam;
+    typedef int (*raysFn)(const double*, int, const double*, int, int*, double*, char*, int);
+
+    if (sizeof(scalar) != sizeof(double) || getEnv("UMF_GPU_RAYS") == "0" || !start.size())
+    {
+        return false;
+    }
+    static void* lib = dlOpen("libumfGpuRays.so", false);
+    if (!lib || !dlSymFound(lib, "umfGpuRays"))
+    {
+        return false;
+    }
+    raysFn rays = reinterpret_cast<raysFn>(dlSym(lib, "umfGpuRays"));
+
+    const pointField& pts = surf.points();
+    List<double> tri(9*surf.size());
+    forAll(surf, i)
+    {
+        for (int v = 0; v < 3; v++)
+        {
+            const point& pt = pts[surf[i][v]];
+            for (int k = 0; k < 3; k++)
+            {
+                tri[9*i + 3*v + k] = pt[k];
+            }
+        }
+    }
+    List<double> seg(6*start.size());
+    forAll(start, i)
+    {
+        for (int k = 0; k < 3; k++)
+        {
+            seg[6*i + k] = start[i][k];
+            seg[6*i + 3 + k] = end[i][k];
+        }
+    }
+    List<int> hitTri(start.size());
+    List<double> hitT(start.size());
+    char err[256] = "";
+    clockTime timer;
+    if
+    (
+        rays(tri.begin(), int(surf.size()), seg.begin(), int(start.size()),
+             hitTri.begin(), hitT.begin(), err, sizeof(err)) != 0
+    )
+    {
+        Info<< "gpuRays: unavailable (" << err << "), using the CPU" << endl;
+        return false;
+    }
+    forAll(start, i)
+    {
+        if (hitTri[i] >= 0)
+        {
+            info[i] = pointIndexHit(true, start[i] + hitT[i]*(end[i] - start[i]), hitTri[i]);
+        }
+    }
+    Info<< "gpuRays: " << start.size() << " rays against " << surf.size()
+        << " triangles on the GPU in " << timer.elapsedTime() << " s" << endl;
+    return true;
+}
+
+
 void Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::findLine
 (
     const bool nearestIntersection,
@@ -343,8 +417,6 @@ void Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::findLine
     List<pointIndexHit>& info
 ) const
 {
-    const indexedOctree<treeDataTriSurface>& octree = tree();
-
     // Initialise
     info.setSize(start.size());
     forAll(info, i)
@@ -354,20 +426,40 @@ void Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::findLine
 
     if (!Pstream::parRun())
     {
-        forAll(start, i)
+        const bool onGpu = gpuFindLine(*this, start, end, info);
+        const bool check = onGpu && getEnv("UMF_GPU_RAYS") == "check";
+        if (!onGpu || check)
         {
-            if (nearestIntersection)
+            const indexedOctree<treeDataTriSurface>& octree = tree();
+            label nDiffer = 0;
+            forAll(start, i)
             {
-                info[i] = octree.findLine(start[i], end[i]);
+                const pointIndexHit cpu
+                (
+                    nearestIntersection
+                  ? octree.findLine(start[i], end[i])
+                  : octree.findLineAny(start[i], end[i])
+                );
+                if (check && cpu.hit() != info[i].hit())
+                {
+                    nDiffer++;
+                }
+                if (!check)
+                {
+                    info[i] = cpu;
+                }
             }
-            else
+            if (check)
             {
-                info[i] = octree.findLineAny(start[i], end[i]);
+                Info<< "gpuRays check: " << nDiffer << " of " << start.size()
+                    << " rays differ from the octree in hit or miss" << endl;
             }
         }
     }
     else
     {
+        const indexedOctree<treeDataTriSurface>& octree = tree();
+
         // Important:force synchronised construction of indexing
         const globalIndex& triIndexer = globalTris();
 

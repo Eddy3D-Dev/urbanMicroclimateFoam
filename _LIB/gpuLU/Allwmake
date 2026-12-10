@@ -1,0 +1,13 @@
+#!/bin/sh
+cd ${0%/*} || exit 1    # run from this directory
+
+# Optional: without a CUDA toolkit nothing is built and radiation factorises on the CPU.
+CUDA=${CUDA_HOME:-$CUDA_PATH}
+if [ -z "$CUDA" ] || [ ! -f "$CUDA/include/cusolverDn.h" ]; then
+    echo "gpuLU: no CUDA toolkit (set CUDA_HOME), skipped"
+    exit 0
+fi
+mkdir -p "$FOAM_USER_LIBBIN"
+${CC:-gcc} -O2 -fPIC -shared -I"$CUDA/include" umfGpuLU.c \
+    -L"$CUDA/lib64" -lcusolver -lcudart -Wl,-rpath,"$CUDA/lib64" \
+    -o "$FOAM_USER_LIBBIN/libumfGpuLU.so" && echo "Built $FOAM_USER_LIBBIN/libumfGpuLU.so"

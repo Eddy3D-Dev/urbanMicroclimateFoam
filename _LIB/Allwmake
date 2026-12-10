@@ -8,6 +8,9 @@ wmake $makeType buildingMaterialModel
 wmake $makeType grassModel
 wmake $makeType blendingLayer
 wmake $makeType vegetationModels
+gpuLU/Allwmake
+gpuRays/Allwmake
+gpuSolid/Allwmake
 wmake $makeType solarLoadModel
 wmake $makeType parallel/distributed
 wmake $makeType simpleControlFluid

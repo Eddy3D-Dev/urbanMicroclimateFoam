@@ -52,6 +52,8 @@ Description
 #include "constrainHbyA.H"
 #include "adjustPhi.H"
 #include "OSspecific.H"
+#include "clockTime.H"
+#include "wallFvPatch.H"
 #include "volFields.H"
 #include "surfaceFields.H"
 #include "uniformDimensionedFields.H"
@@ -95,6 +97,10 @@ Description
 
 // Patch fields
 #include "mixedFvPatchFields.H"
+
+// The air loop on a GPU (optional at run time)
+#include "gpuAirLoop.H"
+#include "gpuSolid.H"
 
 using namespace Foam;
 

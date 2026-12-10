@@ -1,6 +1,7 @@
 #include "buildingMaterialModel.H"
 
 labelList cellType(mesh.nCells(), -1);
+clockTime matClock;
 
 forAll(Materials, MaterialsI)
 {
@@ -19,6 +20,8 @@ forAll(Materials, MaterialsI)
        buildingMaterialModel::New("buildingMaterial", dict, cellZoneModel)
     );
 
+    tMatBuild += matClock.timeIncrement();
+
     label cellZoneID = mesh.cellZones().findIndex(cellZoneName);
     if (cellZoneID == -1)
     {
@@ -28,7 +31,10 @@ forAll(Materials, MaterialsI)
     }
     const labelList& cells = mesh.cellZones()[cellZoneID];
 //    const polyBoundaryMesh& patches = mesh.poly().boundary();
-    boolList zoneCell(mesh.nCells(), false);
+    // UMF_GPU_SOIL=0 keeps the Soil update on the CPU while the equations stay on the GPU
+    const bool onGpu =
+        cellZoneModel == "Soil" && gpuSol.set(i) && getEnv("UMF_GPU_SOIL") != "0"
+     && gpuSol[i].soil(cells, pc, Ts, ws, Crel, Krel, K_v, K_pt);
 
 
     forAll(cells, cellsI)
@@ -45,14 +51,18 @@ forAll(Materials, MaterialsI)
             cellType[celli] = MaterialsI;
         }
 
-        buildingMaterial->update_w_C_cell(pc,ws,Crel,celli);
-        buildingMaterial->update_Krel_cell(pc,ws,Krel,celli);
-        buildingMaterial->update_Kv_cell(pc,ws,Ts,K_v,celli);
+        if (!onGpu)
+        {
+            buildingMaterial->update_w_C_cell(pc,ws,Crel,celli);
+            buildingMaterial->update_Krel_cell(pc,ws,Krel,celli);
+            buildingMaterial->update_Kv_cell(pc,ws,Ts,K_v,celli);
+            buildingMaterial->update_Kpt_cell(pc,ws,Ts,K_pt,celli);
+        }
         rho_m[celli] = rho_;
         cap_m[celli] = cap_;
         lambda_m[celli] = lambda1_ + lambda2_*ws[celli];
-        buildingMaterial->update_Kpt_cell(pc,ws,Ts,K_pt,celli);
     }
+    tMatCells += matClock.timeIncrement();
 }
 if (min(cellType) == -1)
 {
@@ -72,3 +82,5 @@ rho_m.correctBoundaryConditions();
 cap_m.correctBoundaryConditions();
 lambda_m.correctBoundaryConditions();
 K_pt.correctBoundaryConditions();
+tMatTail += matClock.timeIncrement();
+nMatUpdates++;

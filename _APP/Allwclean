@@ -5,3 +5,4 @@ set -x
 
 wclean solarRayTracingGen
 wclean calcLAI
+wclean viewFactorsGen

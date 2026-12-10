@@ -1,0 +1,50 @@
+#!/bin/bash
+#SBATCH -J umf-gpuair
+#SBATCH -N 1 -c 8 --mem=32G
+#SBATCH -t 01:30:00
+#SBATCH -p ice-gpu --gres=gpu:1 -C "L40S|A40|A100-40GB|A100-80GB"
+#SBATCH -q coe-ice
+#SBATCH -A coa
+#SBATCH -o /home/hice1/%u/scratch/gsf/gpuair-%j.log
+# UMF's air loop on the GPU against the same loop on the CPU: same serial case, same binary,
+# UMF_GPU_AIR 0/1.  One iteration first (a term-by-term check), then N iterations.
+set -uo pipefail
+R=$HOME/scratch/gsf
+module load gcc/12.3.0 openmpi/4.1.5 cuda/12.6.1
+set +u; source $R/OpenFOAM-14/etc/bashrc WM_MPLIB=SYSTEMOPENMPI; set -u
+export AMGX_DIR=$R/amgx-install
+# Own source copy and own install dirs: another job may be running the shared build
+U=$R/user2; mkdir -p $U/bin $U/lib; export FOAM_USER_APPBIN=$U/bin FOAM_USER_LIBBIN=$U/lib
+export PATH=$U/bin:$PATH LD_LIBRARY_PATH=$U/lib:$LD_LIBRARY_PATH
+rsync -a --delete --exclude "platforms" --exclude "lnInclude" $R/umf-stage/ $R/umf-src2/
+(cd $R/gpuSimpleFoam-fork && GS_CUDA_ARCH="80 86 89" ./Allwmake 2>&1 | grep -v "ptxas warning" | tail -5)
+cd $R/umf-src2 && ./Allwmake > $R/umf-allwmake.log 2>&1; echo "UMF Allwmake rc=$?"; grep -E " error |Error " $R/umf-allwmake.log | head
+W=$(mktemp -d /tmp/umf.XXXXXX); cp -r $R/umf-case $W/prep; cd $W/prep; rm -rf 3600 postProcessing
+# TIGHT=1: every linear solve to 1e-11 on both sides, so what is left after ONE iteration is assembly
+[ "${TIGHT:-0}" = 1 ] && sed -i -E -e 's/(relTol +)[0-9.eE+-]+/\10/' -e 's/(tolerance +)[0-9.eE+-]+/\11e-11/' system/air/fvSolution && grep -cE "tolerance +1e-11" system/air/fvSolution
+faceAgglomerate -region air > 19.txt 2>&1 && viewFactorsGen -region air > 21.txt 2>&1 && solarRayTracingGen -region air > 22.txt 2>&1; echo "prep rc=$?"
+# CONV=1: start both from the CPU's converged air solution, so one iteration shows each side's
+# own imbalance at a quiet state instead of a start-up transient
+if [ "${CONV:-0}" = 1 ]; then
+    cp -r $W/prep $W/conv; cd $W/conv
+    UMF_GPU_AIR=0 urbanMicroclimateFoam > log.txt 2>&1; echo "converged start rc=$? $(grep 'air region solution ended' log.txt)"
+    for r in $(ls 3600); do [ -d 3600/$r ] && [ -d $W/prep/0/$r ] && for f in 3600/$r/*; do [ -f $f ] && case $(basename $f) in *Mean) ;; *) cp $f $W/prep/0/$r/;; esac; done; done
+fi
+run() { # name gpu iterations
+    rm -rf $W/$1; cp -r $W/prep $W/$1; cd $W/$1
+    sed -i -E "s/(maxFluidIteration +)[0-9]+/\1$3/" system/controlDict
+    /usr/bin/time -f "$1 wall %e s" env UMF_AIR_DEBUG=1 UMF_GPU_AIR=$2 urbanMicroclimateFoam > log.txt 2>&1; echo "$1 rc=$?"
+    grep -E "GPU air loop|air region solution ended|FATAL" -A2 log.txt | head -12
+    grep "ExecutionTime" log.txt | tail -1
+}
+for n in ${ITERS:-1 100}; do
+    run cpu$n 0 $n; run gpu$n 1 $n
+    echo "--- $n iteration(s): GPU vs CPU"; python3 $R/umf-src2/ice/compare_fields.py $W/cpu$n $W/gpu$n 3600 air U T p_rgh w k epsilon nut phi
+    grep -E "Solving for (Ux|Uy|Uz|e|p_rgh|w|k|epsilon)," $W/cpu$n/log.txt | head -8 | cut -c1-110
+    grep -E "Solving for (Ux|Uy|Uz|e|p_rgh|w|k|epsilon)," $W/gpu$n/log.txt | head -8 | cut -c1-110
+done
+mkdir -p $R/gpuair-out && cp $W/*/log.txt $R/gpuair-out/ 2>/dev/null; for d in $W/cpu* $W/gpu*; do cp $d/log.txt $R/gpuair-out/$(basename $d).log; done
+# KEEP=1: leave the one-iteration cases (with cell centres) for a per-cell look at the differences
+[ "${KEEP:-0}" = 1 ] && { (cd $W/cpu1 && postProcess -func writeCellCentres -region air -latestTime > /dev/null 2>&1); rm -rf $R/gpuair-keep; mkdir -p $R/gpuair-keep; cp -r $W/cpu1 $W/gpu1 $R/gpuair-keep/; }
+rm -rf $W
+echo "DONE umf-gpuair"

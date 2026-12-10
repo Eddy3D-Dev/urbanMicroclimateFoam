@@ -1,0 +1,11 @@
+#!/bin/sh
+cd ${0%/*} || exit 1    # run from this directory
+
+# Optional: without nvcc nothing is built and rays are cast on the CPU (octree).
+if ! command -v nvcc > /dev/null 2>&1; then
+    echo "gpuRays: no nvcc on PATH, skipped"
+    exit 0
+fi
+mkdir -p "$FOAM_USER_LIBBIN"
+nvcc -O2 -Xcompiler -fPIC -shared umfGpuRays.cu \
+    -o "$FOAM_USER_LIBBIN/libumfGpuRays.so" && echo "Built $FOAM_USER_LIBBIN/libumfGpuRays.so"

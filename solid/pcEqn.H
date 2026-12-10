@@ -9,7 +9,20 @@ dimensionedScalar rhol
 surfaceScalarField phiG =  (fvc::interpolate(Krel,"Krel")*rhol*g) & mesh.Sf();
 
 
-if(pcEqnForm == "mixed")
+if (gpuSol.set(i))
+{
+    // same equation as below, assembled and solved on the GPU (solid/gpuSolid.H)
+    const bool mixed = (pcEqnForm == "mixed");
+    const volScalarField gamPc("gamPc", Krel + K_v);
+    const scalarField pc_ss((ws_old.primitiveField() - ws_n.primitiveField())/runTime.deltaTValue());
+    gpuSol[i].solve
+    (
+        pc, mixed ? pc_n.primitiveField() : pc.oldTime().primitiveField(), Crel,
+        gamPc, K_pt, Ts, Krel, nullptr, rhol.value()*g.value(),
+        mixed ? &pc_ss : nullptr, runTime.deltaTValue()
+    );
+}
+else if(pcEqnForm == "mixed")
 {
     //using mixed form for moisture equation - see suGWFoam
     dimensionedScalar rDeltaT = 1.0/runTime.deltaT();

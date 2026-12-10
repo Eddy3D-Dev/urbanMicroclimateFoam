@@ -11,6 +11,8 @@ PtrList<volScalarField> K_vSolid(solidRegions.size());
 PtrList<volScalarField> K_ptSolid(solidRegions.size());
 PtrList<volScalarField> CrelSolid(solidRegions.size());
 PtrList<uniformDimensionedVectorField> gSolid(solidRegions.size());
+PtrList<gpuSolid> gpuSol(solidRegions.size());
+List<bool> gpuSolRefused(solidRegions.size(), false);
 
 
 // Populate solid field pointer lists

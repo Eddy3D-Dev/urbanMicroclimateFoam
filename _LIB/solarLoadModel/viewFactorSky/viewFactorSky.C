@@ -28,6 +28,7 @@ License
 #include "constants.H"
 #include "greyDiffusiveViewFactorFixedValueFvPatchScalarField.H"
 #include "typeInfo.H"
+#include "denseLU.H"
 #include "addToRunTimeSelectionTable.H"
 
 #include "wallFvPatch.H"
@@ -697,7 +698,11 @@ void Foam::radiationModels::viewFactorSky::calculate()
             Info<< "\nSolving view factor equations..." << endl;
 
             // Negative coming into the fluid
-            LUsolve(C, q);
+            {
+                labelList pivots;
+                denseLUDecompose(C, pivots);
+                LUBacksubstitute(C, pivots, q);
+            }
         }
         else // Constant emissivity
         {
@@ -746,7 +751,7 @@ void Foam::radiationModels::viewFactorSky::calculate()
                 if (testCLU == -1)
                 {
                     Info<< "\nDecomposing C matrix..." << endl;
-                    LUDecompose(CLU_(), pivotIndices_);
+                    denseLUDecompose(CLU_(), pivotIndices_);
                     
                     if (Pstream::nProcs() > 1)
                     {

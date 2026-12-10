@@ -1,4 +1,17 @@
 {
+    if (!gpuSol.set(i) && !gpuSolRefused[i] && gpuSolid::wanted(mesh))
+    {
+        try
+        {
+            gpuSol.set(i, new gpuSolid(mesh));
+        }
+        catch (const std::string& why)
+        {
+            gpuSolRefused[i] = true;
+            Info<< "gpuSolid: region " << mesh.name() << " stays on the CPU (" << why << ")" << endl;
+        }
+    }
+
     TimeState pts(runTime); //store time state
 
     runTime.setTime(pts.value()-pts.deltaTValue(),pts.timeIndex()-1);
@@ -9,6 +22,14 @@
     bool timeStepDecrease = false;
 
     scalar timeAfterLastRadUpdate = 0;
+
+    // where a solid region spends its time: what a GPU port would have to cover
+    clockTime solidClock;
+    scalar tMaterials = 0, tPc = 0, tTs = 0;
+    // inside the material update: building the models from their dictionaries, the cell loops,
+    // and the boundary updates after them
+    scalar tMatBuild = 0, tMatCells = 0, tMatTail = 0;
+    label nMatUpdates = 0;
 
     //store old T//////////
     PtrList<volScalarField> T_old(fluidRegions.size());
@@ -30,7 +51,9 @@
         //pc.storePrevIter();
         //Ts.storePrevIter();
 
+        solidClock.timeIncrement();
         #include "updatebuildingMaterials.H"
+        tMaterials += solidClock.timeIncrement();
 
         //store values from previous timestep (for mixed form moisture equation)
         volScalarField ws_old("ws_old", ws);
@@ -46,7 +69,9 @@
         {
 
             //Moisture transfer////////////
+            solidClock.timeIncrement();
             #include "pcEqn.H"
+            tPc += solidClock.timeIncrement();
 
             //Firstly, test if all pc values are valid
             if (gMax(pc) >= 0 || gMax(pc.boundaryField()) >= 0)
@@ -62,7 +87,9 @@
             ///////////////////////////////
 
             //Heat transfer////////////////
+            solidClock.timeIncrement();
             #include "TsEqn.H"
+            tTs += solidClock.timeIncrement();
             //Firstly, test if all Ts values are valid
             if (gMin(Ts) <= 0 || gMin(Ts.boundaryField()) <= 0
                 || gMax(Ts) >= 423.15 || gMax(Ts.boundaryField()) >= 423.15)
@@ -80,7 +107,9 @@
             //Convergence test/////////////
 
             //update values for convergence test
+            solidClock.timeIncrement();
             #include "updatebuildingMaterials.H"
+            tMaterials += solidClock.timeIncrement();
 
             //convergence test
             #include "checkConvergence.H"
@@ -179,6 +208,12 @@
         vegT.correctBoundaryConditions();
     }
     ///////////////////////
+
+    Info<< "Phase clock: solid region " << solidRegions[i].name() << " " << mesh.nCells()
+        << " cells, total " << solidClock.elapsedTime() << " s, materials " << tMaterials
+        << " s, pc equation " << tPc << " s, Ts equation " << tTs << " s" << nl
+        << "Material clock: " << nMatUpdates << " updates, building the models " << tMatBuild
+        << " s, cell loops " << tMatCells << " s, boundary updates " << tMatTail << " s" << endl;
 
     runTime.TimeState::operator=(pts); //restore time state
 }

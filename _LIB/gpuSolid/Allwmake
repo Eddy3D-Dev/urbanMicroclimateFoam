@@ -1,0 +1,11 @@
+#!/bin/sh
+cd ${0%/*} || exit 1    # run from this directory
+
+# Optional: without nvcc nothing is built and the solid equations stay on the CPU.
+if ! command -v nvcc > /dev/null 2>&1; then
+    echo "gpuSolid: no nvcc on PATH, skipped"
+    exit 0
+fi
+mkdir -p "$FOAM_USER_LIBBIN"
+nvcc -O2 -Xcompiler -fPIC -shared umfGpuSolid.cu -lcublas \
+    -o "$FOAM_USER_LIBBIN/libumfGpuSolid.so" && echo "Built $FOAM_USER_LIBBIN/libumfGpuSolid.so"

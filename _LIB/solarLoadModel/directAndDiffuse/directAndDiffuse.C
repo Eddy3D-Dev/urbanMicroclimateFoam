@@ -23,6 +23,7 @@ License
 
 \*---------------------------------------------------------------------------*/
 
+#include "denseLU.H"
 #include "directAndDiffuse.H"
 #include "surfaceFields.H"
 #include "constants.H"
@@ -800,7 +801,11 @@ void Foam::solarLoad::directAndDiffuse::calculate()
 
             Info<< "\nSolving view factor equations..." << endl;
             // Negative coming into the fluid
-            LUsolve(C, q);
+            {
+                labelList pivots;
+                denseLUDecompose(C, pivots);
+                LUBacksubstitute(C, pivots, q);
+            }
         }
         else //Constant albedo
         {
@@ -849,7 +854,7 @@ void Foam::solarLoad::directAndDiffuse::calculate()
                 if (testCLU == -1)
                 {                                                                
                     Info<< "\nDecomposing C matrix..." << endl;
-                    LUDecompose(CLU_(), pivotIndices_);
+                    denseLUDecompose(CLU_(), pivotIndices_);
                     
                     if (Pstream::nProcs() > 1)
                     {

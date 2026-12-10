@@ -3,7 +3,55 @@ simpleControlFluid simpleControlFluid(fluidRegions[i]);
 runTime.setTime(runTime.value(),1);
 TimeState pts(runTime); //store time state
 
-while ((simpleControlFluid.run(runTime) || runTime.timeIndex() <= minFluidIteration) && runTime.timeIndex() <= maxFluidIteration)
+// The whole loop on the GPU when the case asks for it and the library takes
+// it; a refusal is printed once and the loop below runs instead
+bool gpuAirDone = false;
+if (gpuAirLoop::wanted(mesh) && !gpuAirRefused[i])
+{
+    thermo.T().correctBoundaryConditions();
+    turb.predict();
+    fluidThermophys.predict();
+    try
+    {
+        if (!gpuAir.set(i))
+        {
+            gpuAir.set(i, new gpuAirLoop(mesh, U, p_rgh, w, thermo, turb, g, gh, ghf));
+        }
+    }
+    catch (const std::string& why)
+    {
+        gpuAirRefused[i] = true;
+        Info<< "GPU air loop not used for region " << mesh.name() << ": "
+            << why.c_str() << nl << "Running the air loop on the CPU." << endl;
+    }
+    if (gpuAir.set(i))
+    {
+        volScalarField& he = thermo.he();
+        fvScalarMatrix eSource(he, dimEnergy/dimTime);
+        eSource += rad.Sh(thermo, he);
+        eSource += sol.Sh(thermo, he);
+        eSource += gra.Sh();
+        eSource += veg.Sh();
+        fvScalarMatrix wSource(w, dimMass/dimTime);
+        wSource += gra.Sw();
+        wSource += veg.Sq();
+        const volScalarField Cf("Cf", gra.Cf() + veg.Cf());
+if (getEnv("UMF_AIR_DEBUG") == "1") forAll(mesh.boundary(), dbgP) { if (isA<wallFvPatch>(mesh.boundary()[dbgP])) Info<< "AIRDBG gpu-before " << mesh.boundary()[dbgP].name() << " mean T_w " << average(thermo.T().boundaryField()[dbgP]) << " mean rho_w " << average(rho.boundaryField()[dbgP]) << " mean thermo rho_w " << average(thermo.rho()().boundaryField()[dbgP]) << endl; }
+        gpuAir[i].solve
+        (
+            U, p_rgh, phi, w, netForce, rho, thermo, Cf, eSource, wSource,
+            label(minFluidIteration), label(maxFluidIteration)
+        );
+if (getEnv("UMF_AIR_DEBUG") == "1") forAll(mesh.boundary(), dbgP) { if (isA<wallFvPatch>(mesh.boundary()[dbgP])) Info<< "AIRDBG gpu-after " << mesh.boundary()[dbgP].name() << " mean T_w " << average(thermo.T().boundaryField()[dbgP]) << " mean rho_w " << average(rho.boundaryField()[dbgP]) << " mean thermo rho_w " << average(thermo.rho()().boundaryField()[dbgP]) << endl; }
+        p = p_rgh + rho*gh;
+        gra.correct(thermo.T(), w, U);
+        veg.correct(U, thermo.T(), w);
+        fluidThermophys.predict();
+        gpuAirDone = true;
+    }
+}
+
+while (!gpuAirDone && (simpleControlFluid.run(runTime) || runTime.timeIndex() <= minFluidIteration) && runTime.timeIndex() <= maxFluidIteration)
 {
 //  Pressure-velocity SIMPLE corrector
     Info << "Internal iteration number: " << runTime.timeIndex() << endl;
@@ -21,9 +69,13 @@ while ((simpleControlFluid.run(runTime) || runTime.timeIndex() <= minFluidIterat
         fluidThermophys.predict();
 
         {
+if (getEnv("UMF_AIR_DEBUG") == "1") forAll(mesh.boundary(), dbgP) { if (isA<wallFvPatch>(mesh.boundary()[dbgP])) Info<< "AIRDBG cpu-before " << mesh.boundary()[dbgP].name() << " mean T_w " << average(thermo.T().boundaryField()[dbgP]) << " mean rho_w " << average(rho.boundaryField()[dbgP]) << " mean thermo rho_w " << average(thermo.rho()().boundaryField()[dbgP]) << endl; }
             #include "UEqn.H"
             #include "EEqn.H"
+if (getEnv("UMF_AIR_DEBUG") == "1") forAll(mesh.boundary(), dbgP) { if (isA<wallFvPatch>(mesh.boundary()[dbgP])) Info<< "AIRDBG cpu-afterE " << mesh.boundary()[dbgP].name() << " mean T_w " << average(thermo.T().boundaryField()[dbgP]) << " mean rho_w " << average(rho.boundaryField()[dbgP]) << " mean thermo rho_w " << average(thermo.rho()().boundaryField()[dbgP]) << endl; }
             #include "pEqn.H"
+if (getEnv("UMF_AIR_DEBUG") == "1") forAll(mesh.boundary(), dbgP) { if (isA<wallFvPatch>(mesh.boundary()[dbgP])) Info<< "AIRDBG cpu-afterP " << mesh.boundary()[dbgP].name() << " mean T_w " << average(thermo.T().boundaryField()[dbgP]) << " mean rho_w " << average(rho.boundaryField()[dbgP]) << " mean thermo rho_w " << average(thermo.rho()().boundaryField()[dbgP]) << endl; }
+
             #include "wEqn.H"
         }
 
@@ -49,8 +101,13 @@ runTime.TimeState::operator=(pts); //restore time state
     thermo.T().correctBoundaryConditions();
 }
 Info << "Updating long-wave radiation heat transfer for region: " << fluidRegions[i].name() << endl;
+const scalar tAirLoop = runTime.elapsedClockTime();
 rad.correct();
+const scalar tRad = runTime.elapsedClockTime();
 Info << "Updating short-wave radiation heat transfer for region: " << fluidRegions[i].name() << endl;
 sol.correct();
+// Where a time step goes (wall clock, whole seconds from the run's start)
+Info<< "Phase clock: air loop done at " << tAirLoop << " s, longwave radiation "
+    << tRad - tAirLoop << " s, solar load " << runTime.elapsedClockTime() - tRad << " s" << endl;
 
 gcr.correctBoundaryConditions();
