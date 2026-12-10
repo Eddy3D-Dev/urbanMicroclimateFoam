@@ -100,6 +100,9 @@ __global__ void shoot
         if (t0 > t1) continue;
         if (!n.count)
         {
+            // the tree is split by triangle COUNT, so it is balanced: depth <= log2(nTri), and
+            // the stack holds depth + 1 entries at most (32 for 2^31 triangles). The bound
+            // cannot be reached; it only keeps a corrupt tree from writing past the array.
             if (sp < 62) { stack[sp++] = n.left; stack[sp++] = n.right; }
             continue;
         }

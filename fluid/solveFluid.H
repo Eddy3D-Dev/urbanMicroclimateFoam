@@ -36,13 +36,13 @@ if (gpuAirLoop::wanted(mesh) && !gpuAirRefused[i])
         wSource += gra.Sw();
         wSource += veg.Sq();
         const volScalarField Cf("Cf", gra.Cf() + veg.Cf());
-if (getEnv("UMF_AIR_DEBUG") == "1") forAll(mesh.boundary(), dbgP) { if (isA<wallFvPatch>(mesh.boundary()[dbgP])) Info<< "AIRDBG gpu-before " << mesh.boundary()[dbgP].name() << " mean T_w " << average(thermo.T().boundaryField()[dbgP]) << " mean rho_w " << average(rho.boundaryField()[dbgP]) << " mean thermo rho_w " << average(thermo.rho()().boundaryField()[dbgP]) << endl; }
+if (getEnv("UMF_AIR_DEBUG") == "1") forAll(mesh.boundary(), dbgP) { if (isA<wallFvPatch>(mesh.boundary()[dbgP])) Info<< "AIRDBG gpu-before " << mesh.boundary()[dbgP].name() << " mean T_w " << average(thermo.T().boundaryField()[dbgP]) << " mean rho_w " << average(rho.boundaryField()[dbgP]) << " mean thermo rho_w " << average(thermo.rho()().boundaryField()[dbgP]) << " mean he_w " << average(thermo.he().boundaryField()[dbgP]) << " mean alphat_w " << average(mesh.lookupObject<volScalarField>("alphat").boundaryField()[dbgP]) << " mean nut_w " << average(mesh.lookupObject<volScalarField>("nut").boundaryField()[dbgP]) << endl; }
         gpuAir[i].solve
         (
             U, p_rgh, phi, w, netForce, rho, thermo, Cf, eSource, wSource,
             label(minFluidIteration), label(maxFluidIteration)
         );
-if (getEnv("UMF_AIR_DEBUG") == "1") forAll(mesh.boundary(), dbgP) { if (isA<wallFvPatch>(mesh.boundary()[dbgP])) Info<< "AIRDBG gpu-after " << mesh.boundary()[dbgP].name() << " mean T_w " << average(thermo.T().boundaryField()[dbgP]) << " mean rho_w " << average(rho.boundaryField()[dbgP]) << " mean thermo rho_w " << average(thermo.rho()().boundaryField()[dbgP]) << endl; }
+if (getEnv("UMF_AIR_DEBUG") == "1") forAll(mesh.boundary(), dbgP) { if (isA<wallFvPatch>(mesh.boundary()[dbgP])) Info<< "AIRDBG gpu-after " << mesh.boundary()[dbgP].name() << " mean T_w " << average(thermo.T().boundaryField()[dbgP]) << " mean rho_w " << average(rho.boundaryField()[dbgP]) << " mean thermo rho_w " << average(thermo.rho()().boundaryField()[dbgP]) << " mean he_w " << average(thermo.he().boundaryField()[dbgP]) << " mean alphat_w " << average(mesh.lookupObject<volScalarField>("alphat").boundaryField()[dbgP]) << " mean nut_w " << average(mesh.lookupObject<volScalarField>("nut").boundaryField()[dbgP]) << endl; }
         p = p_rgh + rho*gh;
         gra.correct(thermo.T(), w, U);
         veg.correct(U, thermo.T(), w);
@@ -69,12 +69,12 @@ while (!gpuAirDone && (simpleControlFluid.run(runTime) || runTime.timeIndex() <=
         fluidThermophys.predict();
 
         {
-if (getEnv("UMF_AIR_DEBUG") == "1") forAll(mesh.boundary(), dbgP) { if (isA<wallFvPatch>(mesh.boundary()[dbgP])) Info<< "AIRDBG cpu-before " << mesh.boundary()[dbgP].name() << " mean T_w " << average(thermo.T().boundaryField()[dbgP]) << " mean rho_w " << average(rho.boundaryField()[dbgP]) << " mean thermo rho_w " << average(thermo.rho()().boundaryField()[dbgP]) << endl; }
+if (getEnv("UMF_AIR_DEBUG") == "1") forAll(mesh.boundary(), dbgP) { if (isA<wallFvPatch>(mesh.boundary()[dbgP])) Info<< "AIRDBG cpu-before " << mesh.boundary()[dbgP].name() << " mean T_w " << average(thermo.T().boundaryField()[dbgP]) << " mean rho_w " << average(rho.boundaryField()[dbgP]) << " mean thermo rho_w " << average(thermo.rho()().boundaryField()[dbgP]) << " mean he_w " << average(thermo.he().boundaryField()[dbgP]) << " mean alphat_w " << average(mesh.lookupObject<volScalarField>("alphat").boundaryField()[dbgP]) << " mean nut_w " << average(mesh.lookupObject<volScalarField>("nut").boundaryField()[dbgP]) << endl; }
             #include "UEqn.H"
             #include "EEqn.H"
-if (getEnv("UMF_AIR_DEBUG") == "1") forAll(mesh.boundary(), dbgP) { if (isA<wallFvPatch>(mesh.boundary()[dbgP])) Info<< "AIRDBG cpu-afterE " << mesh.boundary()[dbgP].name() << " mean T_w " << average(thermo.T().boundaryField()[dbgP]) << " mean rho_w " << average(rho.boundaryField()[dbgP]) << " mean thermo rho_w " << average(thermo.rho()().boundaryField()[dbgP]) << endl; }
+if (getEnv("UMF_AIR_DEBUG") == "1") forAll(mesh.boundary(), dbgP) { if (isA<wallFvPatch>(mesh.boundary()[dbgP])) Info<< "AIRDBG cpu-afterE " << mesh.boundary()[dbgP].name() << " mean T_w " << average(thermo.T().boundaryField()[dbgP]) << " mean rho_w " << average(rho.boundaryField()[dbgP]) << " mean thermo rho_w " << average(thermo.rho()().boundaryField()[dbgP]) << " mean he_w " << average(thermo.he().boundaryField()[dbgP]) << " mean alphat_w " << average(mesh.lookupObject<volScalarField>("alphat").boundaryField()[dbgP]) << " mean nut_w " << average(mesh.lookupObject<volScalarField>("nut").boundaryField()[dbgP]) << endl; }
             #include "pEqn.H"
-if (getEnv("UMF_AIR_DEBUG") == "1") forAll(mesh.boundary(), dbgP) { if (isA<wallFvPatch>(mesh.boundary()[dbgP])) Info<< "AIRDBG cpu-afterP " << mesh.boundary()[dbgP].name() << " mean T_w " << average(thermo.T().boundaryField()[dbgP]) << " mean rho_w " << average(rho.boundaryField()[dbgP]) << " mean thermo rho_w " << average(thermo.rho()().boundaryField()[dbgP]) << endl; }
+if (getEnv("UMF_AIR_DEBUG") == "1") forAll(mesh.boundary(), dbgP) { if (isA<wallFvPatch>(mesh.boundary()[dbgP])) Info<< "AIRDBG cpu-afterP " << mesh.boundary()[dbgP].name() << " mean T_w " << average(thermo.T().boundaryField()[dbgP]) << " mean rho_w " << average(rho.boundaryField()[dbgP]) << " mean thermo rho_w " << average(thermo.rho()().boundaryField()[dbgP]) << " mean he_w " << average(thermo.he().boundaryField()[dbgP]) << " mean alphat_w " << average(mesh.lookupObject<volScalarField>("alphat").boundaryField()[dbgP]) << " mean nut_w " << average(mesh.lookupObject<volScalarField>("nut").boundaryField()[dbgP]) << endl; }
 
             #include "wEqn.H"
         }

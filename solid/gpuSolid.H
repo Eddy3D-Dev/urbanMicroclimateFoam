@@ -66,6 +66,34 @@ public:
         {
             if (mesh.boundary()[patchi].coupled()) throw std::string("coupled patch");
         }
+        // the kernels are these schemes and no others: anything else stays on the CPU
+        auto scheme = [&](const word& group, const word& key)
+        {
+            const dictionary& d = mesh.schemes().subDict(group);
+            const word k = d.found(key) ? key : word("default");
+            std::string s;
+            if (!d.found(k)) return s;
+            ITstream& is = d.lookup(k);
+            forAll(is, i)
+            {
+                OStringStream os;
+                os << is[i];
+                s += (i ? " " : "") + os.str();
+            }
+            return s;
+        };
+        const char* need[4][3] =
+        {
+            {"ddtSchemes", "ddt(Ts)", "Euler"},
+            {"laplacianSchemes", "laplacian(Krel,pc)", "Gauss linear corrected"},
+            {"interpolationSchemes", "interpolate(Krel)", "linear"},
+            {"gradSchemes", "grad(pc)", "Gauss linear"}
+        };
+        for (const auto& n : need)
+        {
+            const std::string has(scheme(n[0], n[1]));
+            if (has != n[2]) throw std::string(n[0]) + " " + n[1] + " is '" + has + "', not '" + n[2] + "'";
+        }
         void* lib = dlOpen("libumfGpuSolid.so", false);
         if (!lib || !dlSymFound(lib, "umfSolidSolve")) throw std::string("libumfGpuSolid.so not found");
         typedef int (*sizesFn)();

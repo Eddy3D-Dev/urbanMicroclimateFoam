@@ -25,10 +25,11 @@ W=$(mktemp -d /tmp/umf.XXXXXX); cp -r $R/umf-case $W/prep; cd $W/prep; rm -rf 36
 faceAgglomerate -region air > 19.txt 2>&1 && viewFactorsGen -region air > 21.txt 2>&1 && solarRayTracingGen -region air > 22.txt 2>&1; echo "prep rc=$?"
 # CONV=1: start both from the CPU's converged air solution, so one iteration shows each side's
 # own imbalance at a quiet state instead of a start-up transient
-if [ "${CONV:-0}" = 1 ]; then
+# CONV=2: the air fields only, so the walls keep the temperature that air solution was converged against
+if [ "${CONV:-0}" != 0 ]; then
     cp -r $W/prep $W/conv; cd $W/conv
     UMF_GPU_AIR=0 urbanMicroclimateFoam > log.txt 2>&1; echo "converged start rc=$? $(grep 'air region solution ended' log.txt)"
-    for r in $(ls 3600); do [ -d 3600/$r ] && [ -d $W/prep/0/$r ] && for f in 3600/$r/*; do [ -f $f ] && case $(basename $f) in *Mean) ;; *) cp $f $W/prep/0/$r/;; esac; done; done
+    for r in $(ls 3600); do [ -d 3600/$r ] && [ -d $W/prep/0/$r ] && { [ "$CONV" = 1 ] || [ $r = air ]; } && for f in 3600/$r/*; do [ -f $f ] && case $(basename $f) in *Mean) ;; *) cp $f $W/prep/0/$r/;; esac; done; done
 fi
 run() { # name gpu iterations
     rm -rf $W/$1; cp -r $W/prep $W/$1; cd $W/$1

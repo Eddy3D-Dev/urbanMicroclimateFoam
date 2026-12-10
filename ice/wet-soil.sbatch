@@ -55,6 +55,10 @@ for form in ${FORMS:-pc-based mixed}; do
 done
 echo "-- control, the two forms on the CPU against each other (shows what a real difference looks like)"
 [ -d $W/mixed-0 ] && [ -d $W/pc-based-0 ] && python3 $R/umf-src$X/ice/compare_fields.py $W/pc-based-0 $W/mixed-0 3600 terrain Ts pc ws
+echo "-- negative control: a laplacian scheme the GPU kernels do not implement must stay on the CPU"
+d=$W/refuse; cp -r $W/prep $d; cd $d; sed -i 's/Gauss linear corrected/Gauss linear uncorrected/' system/terrain/fvSchemes
+UMF_GPU_AIR=0 UMF_GPU_SOLID=1 urbanMicroclimateFoam > log.txt 2>&1; echo "rc=$?"; grep "gpuSolid: region" log.txt | sort | uniq -c | cut -c1-220
+echo "-- and the unchanged case:"; grep -h "gpuSolid: region" $W/*-1/log.txt | sort | uniq -c | cut -c1-220
 mkdir -p $R/wet-out; for d in $W/*-[01]; do cp $d/log.txt $R/wet-out/$(basename $d).log; done
 rm -rf $W
 echo "DONE umf-wet"
