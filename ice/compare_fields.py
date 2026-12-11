@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Compare the air fields two UMF runs of the same serial case wrote: compare_fields.py <caseA> <caseB> <time> [region field...].
-Prints, per field, the largest cell difference relative to the field's own range in case A."""
-import re, sys
+Prints, per field, the largest cell difference relative to the field's own range in case A.
+<time> as lo:hi compares the mean over every time both cases wrote in that range (a case that does not converge)."""
+import os, re, sys
 
 def internal(path):
     s = open(path).read()
@@ -13,13 +14,31 @@ def internal(path):
         return [[float(x)] for x in body.split(')')[0].split()][:n]
     return [list(map(float, x.split())) for x in re.findall(r'\(([^()]+)\)', body)[:n]]
 
+def times(case, lo, hi):
+    return {d for d in os.listdir(case) if re.fullmatch(r'[0-9.]+', d) and float(lo) <= float(d) <= float(hi)}
+
+def field(case, ts, region, f):   # the mean over the times ts
+    acc = None
+    for t in ts:
+        x = internal(f'{case}/{t}/{region}/{f}')
+        if x is None:
+            return None
+        acc = x if acc is None else [[p + q for p, q in zip(r, s)] for r, s in zip(acc, x)]
+    return [[v / len(ts) for v in r] for r in acc]
+
 a, b, t = sys.argv[1:4]
+ts = [t]
+if ':' in t:
+    ts = sorted(times(a, *t.split(':')) & times(b, *t.split(':')), key=float)
+    print(f'mean of {len(ts)} times, {ts[0] if ts else "-"} to {ts[-1] if ts else "-"}')
+    if len(ts) < 2:
+        sys.exit('fewer than two common times in the range')
 region = sys.argv[4] if len(sys.argv) > 4 else 'air'
 fields = sys.argv[5:] or ['U', 'T', 'p_rgh', 'w', 'k', 'epsilon', 'nut', 'rho']
 worst = 0.0
 for f in fields:
     try:
-        x = internal(f'{a}/{t}/{region}/{f}'); y = internal(f'{b}/{t}/{region}/{f}')
+        x = field(a, ts, region, f); y = field(b, ts, region, f)
     except FileNotFoundError:
         print(f'{f:8s} missing'); continue
     if x is None or y is None or len(x) != len(y):
