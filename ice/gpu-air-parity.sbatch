@@ -19,10 +19,15 @@ export PATH=$U/bin:$PATH LD_LIBRARY_PATH=$U/lib:$LD_LIBRARY_PATH
 rsync -a --delete --exclude "platforms" --exclude "lnInclude" $R/umf-stage/ $R/umf-src2/
 (cd $R/gpuSimpleFoam-fork && GS_CUDA_ARCH="80 86 89" ./Allwmake 2>&1 | grep -v "ptxas warning" | tail -5)
 cd $R/umf-src2 && ./Allwmake > $R/umf-allwmake.log 2>&1; echo "UMF Allwmake rc=$?"; grep -E " error |Error " $R/umf-allwmake.log | head
-W=$(mktemp -d /tmp/umf.XXXXXX); cp -r $R/umf-case $W/prep; cd $W/prep; rm -rf 3600 postProcessing
+# CASE=<folder under $R>: another case than the 12k-cell one, as Eddy3D writes it
+W=$(mktemp -d /tmp/umf.XXXXXX); cp -r $R/${CASE:-umf-case} $W/prep; cd $W/prep; rm -rf 3600 postProcessing processor*
 # TIGHT=1: every linear solve to 1e-11 on both sides, so what is left after ONE iteration is assembly
 [ "${TIGHT:-0}" = 1 ] && sed -i -E -e 's/(relTol +)[0-9.eE+-]+/\10/' -e 's/(tolerance +)[0-9.eE+-]+/\11e-11/' system/air/fvSolution && grep -cE "tolerance +1e-11" system/air/fvSolution
-faceAgglomerate -region air > 19.txt 2>&1 && viewFactorsGen -region air > 21.txt 2>&1 && solarRayTracingGen -region air > 22.txt 2>&1; echo "prep rc=$?"
+# Eddy3D runs radiation in the vegetation region when the case has one, else in air
+RR=air; [ -d constant/vegetation ] && RR=vegetation
+faceAgglomerate -region $RR > 19.txt 2>&1 && { [ $RR = air ] || calcLAI -region air > 20.txt 2>&1; } && viewFactorsGen -region $RR > 21.txt 2>&1 && solarRayTracingGen -region $RR > 22.txt 2>&1; echo "prep rc=$?"
+# the boundary-file edit Eddy3D's run script makes before the solver (the 12k case already has it)
+[ -n "${CASE:-}" ] && for f in $(find . -path "*polyMesh/boundary"); do sed -e '/transformType/d' -e '/matchTolerance/d' -e '/method[[:space:]]*nearest;/d' -e '/sampleMode[[:space:]]*nearestPatchFace;/d' "$f" | sed '/type[[:space:]].*mapped.*;/a\        transformType   none;' | sed '/type[[:space:]].*mapped.*;/a\        matchTolerance  0.1;' > "$f.e3d" && cat "$f.e3d" > "$f"; rm -f "$f.e3d"; done
 # CONV=1: start both from the CPU's converged air solution, so one iteration shows each side's
 # own imbalance at a quiet state instead of a start-up transient
 # CONV=2: the air fields only, so the walls keep the temperature that air solution was converged against
@@ -40,11 +45,11 @@ fi
 [ -n "${SRCINT:-}" ] && foamDictionary $W/prep/system/air/fvSolution -entry SIMPLE/gpuSourceInterval -set $SRCINT > /dev/null && grep gpuSourceInterval $W/prep/system/air/fvSolution
 # LAP=corrected|uncorrected: the diffusion scheme of the compared runs, in place of the case's limited 0.333
 [ -n "${LAP:-}" ] && sed -i -E -e "s/(default +Gauss linear) limited 0.333;/\\1 $LAP;/" -e "s/(default +)limited 0.333;/\\1$LAP;/" $W/prep/system/air/fvSchemes && grep -E "default +(Gauss linear )?$LAP;" $W/prep/system/air/fvSchemes
-run() { # name gpu iterations
-    rm -rf $W/$1; cp -r $W/prep $W/$1; cd $W/$1
+run() { # name gpu iterations [start case, default prep]
+    rm -rf $W/$1; cp -r ${4:-$W/prep} $W/$1; cd $W/$1
     sed -i -E "s/(maxFluidIteration +)[0-9]+/\1$3/" system/controlDict
     /usr/bin/time -f "$1 wall %e s" env UMF_AIR_DEBUG=1 UMF_GPU_AIR=$2 urbanMicroclimateFoam > log.txt 2>&1; echo "$1 rc=$?"
-    grep -E "GPU air loop|air region solution ended|FATAL" -A2 log.txt | head -12
+    grep -E "GPU air loop|air region solution ended|FATAL|Phase clock: air" -A2 log.txt | head -14
     grep "ExecutionTime" log.txt | tail -1
 }
 for n in ${ITERS:-1 100}; do
@@ -54,6 +59,14 @@ for n in ${ITERS:-1 100}; do
     grep -E "Solving for (Ux|Uy|Uz|e|p_rgh|w|k|epsilon)," $W/cpu$n/log.txt | head -8 | cut -c1-110
     grep -E "Solving for (Ux|Uy|Uz|e|p_rgh|w|k|epsilon)," $W/gpu$n/log.txt | head -8 | cut -c1-110
 done
+# CTL=1: the CPU against itself with symGaussSeidel in place of PBiCGStab, to the last ITERS count: the
+# spread of the case at its own convergence criteria, which a GPU difference has to be read against
+if [ "${CTL:-0}" = 1 ]; then
+    n=$(echo ${ITERS:-1 100} | awk '{print $NF}'); cp -r $W/prep $W/prepc
+    sed -i -E 's/solver( +)PBiCGStab;/solver\1smoothSolver; smoother symGaussSeidel;/' $W/prepc/system/air/fvSolution; grep -c symGaussSeidel $W/prepc/system/air/fvSolution
+    run ctl$n 0 $n $W/prepc
+    echo "--- $n iteration(s): CPU with symGaussSeidel vs CPU"; python3 $R/umf-src2/ice/compare_fields.py $W/cpu$n $W/ctl$n 3600 air U T p_rgh w k epsilon nut phi
+fi
 mkdir -p $R/gpuair-out && cp $W/*/log.txt $R/gpuair-out/ 2>/dev/null; for d in $W/cpu* $W/gpu*; do cp $d/log.txt $R/gpuair-out/$(basename $d).log; done
 # KEEP=1: leave the compared cases (the first with cell centres) for a per-cell look at the differences
 [ "${KEEP:-0}" = 1 ] && { (cd $W/cpu1 && postProcess -func writeCellCentres -region air -latestTime > /dev/null 2>&1); rm -rf $R/gpuair-keep; mkdir -p $R/gpuair-keep; cp -r $W/cpu[0-9]* $W/gpu[0-9]* $R/gpuair-keep/; }

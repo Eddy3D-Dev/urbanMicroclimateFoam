@@ -29,5 +29,5 @@ for f in fields:
     d = max(abs(p - q) for r, s in zip(x, y) for p, q in zip(r, s))
     mean = sum(abs(p - q) for r, s in zip(x, y) for p, q in zip(r, s)) / len(flat)
     worst = max(worst, d / rng)
-    print(f'{f:8s} range {min(flat):.6g}..{max(flat):.6g}  max diff {d:.3e} ({d / rng:.2e} of range)  mean diff {mean / rng:.2e}')
+    print(f'{f:8s} range {min(flat):.6g}..{max(flat):.6g}  max diff {d:.3e} ({d / rng:.2e} of range)  mean diff {mean:.3e} ({mean / rng:.2e} of range)')
 print(f'WORST {worst:.3e}')
