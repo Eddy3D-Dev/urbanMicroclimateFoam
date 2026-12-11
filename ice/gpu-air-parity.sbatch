@@ -43,6 +43,9 @@ fi
 [ -n "${NOC:-}" ] && sed -i -E "s/(nNonOrthogonalCorrectors +)[0-9]+/\\1$NOC/" $W/prep/system/air/fvSolution && grep nNonOrth $W/prep/system/air/fvSolution
 # SRCINT=n: the GPU loop refreshes the grass and vegetation sources every n iterations (1 = as the CPU loop)
 [ -n "${SRCINT:-}" ] && foamDictionary $W/prep/system/air/fvSolution -entry SIMPLE/gpuSourceInterval -set $SRCINT > /dev/null && grep gpuSourceInterval $W/prep/system/air/fvSolution
+# PSET="key value": an entry of the pressure solver for the compared runs, e.g. "amgxSetupInterval 1"
+# (the GPU loop then builds its multigrid hierarchy for every solve)
+[ -n "${PSET:-}" ] && foamDictionary $W/prep/system/air/fvSolution -entry solvers/p_rgh/${PSET% *} -set ${PSET#* } > /dev/null && grep "${PSET% *}" $W/prep/system/air/fvSolution
 # LAP=corrected|uncorrected: the diffusion scheme of the compared runs, in place of the case's limited 0.333
 [ -n "${LAP:-}" ] && sed -i -E -e "s/(default +Gauss linear) limited 0.333;/\\1 $LAP;/" -e "s/(default +)limited 0.333;/\\1$LAP;/" $W/prep/system/air/fvSchemes && grep -E "default +(Gauss linear )?$LAP;" $W/prep/system/air/fvSchemes
 run() { # name gpu iterations [start case, default prep]
@@ -52,6 +55,22 @@ run() { # name gpu iterations [start case, default prep]
     grep -E "GPU air loop|air region solution ended|FATAL|Phase clock: air" -A2 log.txt | head -14
     grep "ExecutionTime" log.txt | tail -1
 }
+# SWEEP="10 1 ...": the GPU alone at these source-refresh intervals, to the last ITERS count, with no
+# CPU run: which intervals survive, their iterations and air-loop time; each run's fields against the
+# first run's. GS_DEBUG=1 adds the pressure solver's passes to the logs.
+if [ -n "${SWEEP:-}" ]; then
+    n=$(echo ${ITERS:-1 100} | awk '{print $NF}'); k=0; first=
+    for i in $SWEEP; do
+        k=$((k + 1)); d=sw${k}i$i; foamDictionary $W/prep/system/air/fvSolution -entry SIMPLE/gpuSourceInterval -set $i > /dev/null
+        echo "--- sweep $k: gpuSourceInterval $i"; run $d 1 $n; echo "$d iterations run: $(grep -c 'Internal iteration number' $W/$d/log.txt)"
+        if [ -d $W/$d/3600 ]; then
+            [ -n "$first" ] && python3 $R/umf-src2/ice/compare_fields.py $first $W/$d 3600 air U T p_rgh w k epsilon nut
+            [ -z "$first" ] && first=$W/$d
+        fi
+    done
+    mkdir -p $R/gpuair-out && for d in $W/sw*; do cp $d/log.txt $R/gpuair-out/$(basename $d).log; done
+    rm -rf $W; echo "DONE umf-gpuair"; exit 0
+fi
 for n in ${ITERS:-1 100}; do
     run cpu$n 0 $n; run gpu$n 1 $n
     echo "--- $n iteration(s): GPU vs CPU"; python3 $R/umf-src2/ice/compare_fields.py $W/cpu$n $W/gpu$n 3600 air U T p_rgh w k epsilon nut phi
@@ -69,6 +88,6 @@ if [ "${CTL:-0}" = 1 ]; then
 fi
 mkdir -p $R/gpuair-out && cp $W/*/log.txt $R/gpuair-out/ 2>/dev/null; for d in $W/cpu* $W/gpu*; do cp $d/log.txt $R/gpuair-out/$(basename $d).log; done
 # KEEP=1: leave the compared cases (the first with cell centres) for a per-cell look at the differences
-[ "${KEEP:-0}" = 1 ] && { (cd $W/cpu1 && postProcess -func writeCellCentres -region air -latestTime > /dev/null 2>&1); rm -rf $R/gpuair-keep; mkdir -p $R/gpuair-keep; cp -r $W/cpu[0-9]* $W/gpu[0-9]* $R/gpuair-keep/; }
+[ "${KEEP:-0}" = 1 ] && { (cd $W/cpu1 && postProcess -func writeCellCentres -region air -latestTime > /dev/null 2>&1); K=$R/${KEEPDIR:-gpuair-keep}; rm -rf $K; mkdir -p $K; cp -r $W/cpu[0-9]* $W/gpu[0-9]* $K/; }
 rm -rf $W
 echo "DONE umf-gpuair"

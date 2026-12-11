@@ -407,9 +407,13 @@ public:
         lin("w", ctl_.wTolerance, ctl_.wRelTol, ctl_.wMaxIter);
         lin("k", ctl_.kTolerance, ctl_.kRelTol, ctl_.kMaxIter);
         lin("epsilon", ctl_.epsTolerance, ctl_.epsRelTol, ctl_.epsMaxIter);
-        ctl_.pSetupInterval = 20;
-        ctl_.pAdaptive = 1;
-        ctl_.pAdaptFactor = 3;
+        {
+            // optional entries of the pressure solver, named as in gpuSimpleFoam's wind driver
+            const dictionary& pd = sol.solverDict("p_rgh");
+            ctl_.pSetupInterval = pd.lookupOrDefault<label>("amgxSetupInterval", 20);
+            ctl_.pAdaptive = pd.lookupOrDefault<Switch>("amgxAdaptiveSetup", true);
+            ctl_.pAdaptFactor = pd.lookupOrDefault<scalar>("amgxAdaptFactor", 3);
+        }
         ctl_.pRefCell = -1;
         if (p_rgh.needReference()) refuse("a p_rgh without a fixed-value patch");
         {
