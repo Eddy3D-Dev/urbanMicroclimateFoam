@@ -26,27 +26,36 @@ if (gpuAirLoop::wanted(mesh) && !gpuAirRefused[i])
     }
     if (gpuAir.set(i))
     {
+        // The grass and vegetation models follow the air every gpuSourceInterval iterations
+        // (the CPU loop: every iteration); 1 reproduces the CPU loop's order exactly
+        const label interval = max(simple.lookupOrDefault<label>("gpuSourceInterval", 10), label(1));
         volScalarField& he = thermo.he();
-        fvScalarMatrix eSource(he, dimEnergy/dimTime);
-        eSource += rad.Sh(thermo, he);
-        eSource += sol.Sh(thermo, he);
-        eSource += gra.Sh();
-        eSource += veg.Sh();
-        fvScalarMatrix wSource(w, dimMass/dimTime);
-        wSource += gra.Sw();
-        wSource += veg.Sq();
-        const volScalarField Cf("Cf", gra.Cf() + veg.Cf());
 if (getEnv("UMF_AIR_DEBUG") == "1") forAll(mesh.boundary(), dbgP) { if (isA<wallFvPatch>(mesh.boundary()[dbgP])) Info<< "AIRDBG gpu-before " << mesh.boundary()[dbgP].name() << " mean T_w " << average(thermo.T().boundaryField()[dbgP]) << " mean rho_w " << average(rho.boundaryField()[dbgP]) << " mean thermo rho_w " << average(thermo.rho()().boundaryField()[dbgP]) << " mean he_w " << average(thermo.he().boundaryField()[dbgP]) << " mean alphat_w " << average(mesh.lookupObject<volScalarField>("alphat").boundaryField()[dbgP]) << " mean nut_w " << average(mesh.lookupObject<volScalarField>("nut").boundaryField()[dbgP]) << endl; }
-        gpuAir[i].solve
-        (
-            U, p_rgh, phi, w, netForce, rho, thermo, Cf, eSource, wSource,
-            label(minFluidIteration), label(maxFluidIteration)
-        );
+        label done = 0;
+        bool conv = false;
+        while ((!conv || done < minFluidIteration) && done < maxFluidIteration)
+        {
+            fvScalarMatrix eSource(he, dimEnergy/dimTime);
+            eSource += rad.Sh(thermo, he);
+            eSource += sol.Sh(thermo, he);
+            eSource += gra.Sh();
+            eSource += veg.Sh();
+            fvScalarMatrix wSource(w, dimMass/dimTime);
+            wSource += gra.Sw();
+            wSource += veg.Sq();
+            const volScalarField Cf("Cf", gra.Cf() + veg.Cf());
+            done += gpuAir[i].solve
+            (
+                U, p_rgh, phi, w, netForce, rho, thermo, Cf, eSource, wSource,
+                done, label(minFluidIteration), min(interval, label(maxFluidIteration) - done), conv
+            );
+            p = p_rgh + rho*gh;
+            gra.correct(thermo.T(), w, U);
+            veg.correct(U, thermo.T(), w);
+            fluidThermophys.predict();
+        }
+        Info<< "GPU air loop: " << done << " iterations" << endl;
 if (getEnv("UMF_AIR_DEBUG") == "1") forAll(mesh.boundary(), dbgP) { if (isA<wallFvPatch>(mesh.boundary()[dbgP])) Info<< "AIRDBG gpu-after " << mesh.boundary()[dbgP].name() << " mean T_w " << average(thermo.T().boundaryField()[dbgP]) << " mean rho_w " << average(rho.boundaryField()[dbgP]) << " mean thermo rho_w " << average(thermo.rho()().boundaryField()[dbgP]) << " mean he_w " << average(thermo.he().boundaryField()[dbgP]) << " mean alphat_w " << average(mesh.lookupObject<volScalarField>("alphat").boundaryField()[dbgP]) << " mean nut_w " << average(mesh.lookupObject<volScalarField>("nut").boundaryField()[dbgP]) << endl; }
-        p = p_rgh + rho*gh;
-        gra.correct(thermo.T(), w, U);
-        veg.correct(U, thermo.T(), w);
-        fluidThermophys.predict();
         gpuAirDone = true;
     }
 }

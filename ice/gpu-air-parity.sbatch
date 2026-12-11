@@ -31,6 +31,15 @@ if [ "${CONV:-0}" != 0 ]; then
     UMF_GPU_AIR=0 urbanMicroclimateFoam > log.txt 2>&1; echo "converged start rc=$? $(grep 'air region solution ended' log.txt)"
     for r in $(ls 3600); do [ -d 3600/$r ] && [ -d $W/prep/0/$r ] && { [ "$CONV" = 1 ] || [ $r = air ]; } && for f in 3600/$r/*; do [ -f $f ] && case $(basename $f) in *Mean) ;; *) cp $f $W/prep/0/$r/;; esac; done; done
 fi
+# G0=1: gravity off in the air for the compared runs (after the converged start), to tell the
+# buoyancy and gh terms from the energy equation's own
+[ "${G0:-0}" = 1 ] && sed -i -E 's/value +\(0 0 -9.81\)/value    (0 0 0)/' $W/prep/constant/air/g && grep value $W/prep/constant/air/g
+# NOC=n: non-orthogonal pressure correctors of the compared runs (the case has 0)
+[ -n "${NOC:-}" ] && sed -i -E "s/(nNonOrthogonalCorrectors +)[0-9]+/\\1$NOC/" $W/prep/system/air/fvSolution && grep nNonOrth $W/prep/system/air/fvSolution
+# SRCINT=n: the GPU loop refreshes the grass and vegetation sources every n iterations (1 = as the CPU loop)
+[ -n "${SRCINT:-}" ] && foamDictionary $W/prep/system/air/fvSolution -entry SIMPLE/gpuSourceInterval -set $SRCINT > /dev/null && grep gpuSourceInterval $W/prep/system/air/fvSolution
+# LAP=corrected|uncorrected: the diffusion scheme of the compared runs, in place of the case's limited 0.333
+[ -n "${LAP:-}" ] && sed -i -E -e "s/(default +Gauss linear) limited 0.333;/\\1 $LAP;/" -e "s/(default +)limited 0.333;/\\1$LAP;/" $W/prep/system/air/fvSchemes && grep -E "default +(Gauss linear )?$LAP;" $W/prep/system/air/fvSchemes
 run() { # name gpu iterations
     rm -rf $W/$1; cp -r $W/prep $W/$1; cd $W/$1
     sed -i -E "s/(maxFluidIteration +)[0-9]+/\1$3/" system/controlDict
@@ -41,11 +50,12 @@ run() { # name gpu iterations
 for n in ${ITERS:-1 100}; do
     run cpu$n 0 $n; run gpu$n 1 $n
     echo "--- $n iteration(s): GPU vs CPU"; python3 $R/umf-src2/ice/compare_fields.py $W/cpu$n $W/gpu$n 3600 air U T p_rgh w k epsilon nut phi
+    python3 $R/umf-src2/ice/bfdiff.py $W/cpu$n $W/gpu$n 3600 air nut T U k epsilon p_rgh
     grep -E "Solving for (Ux|Uy|Uz|e|p_rgh|w|k|epsilon)," $W/cpu$n/log.txt | head -8 | cut -c1-110
     grep -E "Solving for (Ux|Uy|Uz|e|p_rgh|w|k|epsilon)," $W/gpu$n/log.txt | head -8 | cut -c1-110
 done
 mkdir -p $R/gpuair-out && cp $W/*/log.txt $R/gpuair-out/ 2>/dev/null; for d in $W/cpu* $W/gpu*; do cp $d/log.txt $R/gpuair-out/$(basename $d).log; done
-# KEEP=1: leave the one-iteration cases (with cell centres) for a per-cell look at the differences
-[ "${KEEP:-0}" = 1 ] && { (cd $W/cpu1 && postProcess -func writeCellCentres -region air -latestTime > /dev/null 2>&1); rm -rf $R/gpuair-keep; mkdir -p $R/gpuair-keep; cp -r $W/cpu1 $W/gpu1 $R/gpuair-keep/; }
+# KEEP=1: leave the compared cases (the first with cell centres) for a per-cell look at the differences
+[ "${KEEP:-0}" = 1 ] && { (cd $W/cpu1 && postProcess -func writeCellCentres -region air -latestTime > /dev/null 2>&1); rm -rf $R/gpuair-keep; mkdir -p $R/gpuair-keep; cp -r $W/cpu[0-9]* $W/gpu[0-9]* $R/gpuair-keep/; }
 rm -rf $W
 echo "DONE umf-gpuair"

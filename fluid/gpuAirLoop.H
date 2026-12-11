@@ -470,7 +470,8 @@ public:
             vectorField URef(U.boundaryField()[patchi]);
             if (uT == "fixedValue" || uT == "noSlip") uType = GS_FIXED_VALUE;
             else if (uT == "zeroGradient") uType = GS_ZERO_GRADIENT;
-            else if (uT == "slip" || uT == "symmetry" || uT == "symmetryPlane") uType = GS_SYMMETRY;
+            else if (uT == "slip") uType = GS_SLIP;
+            else if (uT == "symmetry" || uT == "symmetryPlane") uType = GS_SYMMETRY;
             else if (uT == "inletOutlet" || uT == "atmosphericBoundaryLayerVelocity")
             {
                 uType = GS_INLET_OUTLET;
@@ -644,12 +645,11 @@ public:
         if (gs_) destroy_(gs_);
     }
 
-    //- The air loop of one time step: what the while loop of solveFluid.H
-    //  does, from the fields as they stand to the fields it leaves
-    //  shortcut: the grass and vegetation sources are those of the loop's
-    //  start (the CPU loop refreshes them every iteration); refresh them every
-    //  few iterations here once a case with vegetation is profiled
-    void solve
+    //- Up to maxIter iterations of the air loop of solveFluid.H, from the
+    //  fields as they stand to the fields it leaves, with the sources held;
+    //  done counts the iterations of earlier calls in this time step.
+    //  Returns the iterations run
+    label solve
     (
         volVectorField& U,
         volScalarField& p_rgh,
@@ -661,8 +661,10 @@ public:
         const volScalarField& Cf,
         const fvScalarMatrix& eSource,
         const fvScalarMatrix& wSource,
+        const label done,
         const label minIter,
-        const label maxIter
+        const label maxIter,
+        bool& converged
     )
     {
         volScalarField& he = thermo.he();
@@ -715,9 +717,15 @@ public:
             if (!Tp.size()) continue;
             const scalarField Tr(refValue(Tp, bEType_[b0]));
             const scalarField wr(refValue(wp, bWType_[b0]));
+            // The energy's face values as the CPU loop's first matrix finds them: fixedEnergy
+            // takes this time step's temperature when the matrix is built, every other condition
+            // still holds what the last thermo.correct() left (the non-orthogonal correction's
+            // gradient reads them; the GPU evaluates them after it, as OpenFOAM does)
+            const bool fixedT = isA<fixedValueFvPatchScalarField>(Tp);
+            const fvPatchScalarField& hep = he.boundaryField()[patchi];
             forAll(Tp, i)
             {
-                eB[b0 + i] = eOf(Tp[i]);
+                eB[b0 + i] = fixedT ? eOf(Tp[i]) : hep[i];
                 eRef[b0 + i] = eOf(Tr[i]);
                 wRef[b0 + i] = wr[i];
             }
@@ -743,13 +751,13 @@ public:
         // ---------------------------------------------------------- loop
         gsReport rep;
         label iter = 0;
-        bool converged = false;
+        converged = false;
         const char* cmpt[3] = {"Ux", "Uy", "Uz"};
-        while ((!converged || iter < minIter) && iter < maxIter)
+        while ((!converged || done + iter < minIter) && iter < maxIter)
         {
             check(iterate_(gs_, &rep));
             iter++;
-            Info<< "Internal iteration number: " << iter << nl;
+            Info<< "Internal iteration number: " << done + iter << nl;
             for (int j = 0; j < 3; j++)
             {
                 Info<< "GPU:  Solving for " << cmpt[j] << ", Initial residual = " << rep.UInitial[j]
@@ -773,7 +781,6 @@ public:
              && ok(rep.kInitial, resK_) && ok(rep.epsInitial, resEps_)
              && (resU_ >= 0 || resP_ >= 0 || resE_ >= 0 || resW_ >= 0 || resK_ >= 0 || resEps_ >= 0);
         }
-        Info<< "GPU air loop: " << iter << " iterations" << endl;
 
         // -------------------------------------------------------- unpack
         std::vector<double> hp(nC_), he_(nC_), hw(nC_), hrho(nC_), hk(nC_), heps(nC_), hnut(nC_);
@@ -802,7 +809,12 @@ public:
         U.correctBoundaryConditions();
         netForce.correctBoundaryConditions();
         setBoundary(p_rgh, pB, nF_);
-        he.correctBoundaryConditions();
+        // The faces' energy as the loop left it, and its temperature: thermo.correct() then
+        // leaves what the CPU loop's last iteration does (a mixed temperature condition's
+        // face one energy solve behind its cell)
+        setBoundary(he, eB, nF_);
+        for (double& x : eB) x = ctl_.eT0 + x/ctl_.Cv;
+        setBoundary(const_cast<volScalarField&>(T), eB, nF_);
         thermo.correct();
         rho = thermo.rho();
         w.correctBoundaryConditions();
@@ -816,6 +828,7 @@ public:
             if (pf.type() == "epsilonWallFunction") pf == pf.patchInternalField();
             else pf.evaluate();
         }
+        return iter;
     }
 };
 
