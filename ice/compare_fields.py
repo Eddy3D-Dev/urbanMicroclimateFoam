@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Compare the air fields two UMF runs of the same serial case wrote: compare_fields.py <caseA> <caseB> <time> [region field...].
 Prints, per field, the largest cell difference relative to the field's own range in case A.
-<time> as lo:hi compares the mean over every time both cases wrote in that range (a case that does not converge)."""
+<time> as lo:hi compares the mean over every time both cases wrote in that range (a case that does not converge).
+CENTRES=<a cell-centre field C, from writeCellCentres> adds, per field, the worst cell, where it is, its two values,
+and how many cells differ by more than 10% and 1% of the range."""
 import os, re, sys
 
 def internal(path):
@@ -36,6 +38,7 @@ if ':' in t:
 region = sys.argv[4] if len(sys.argv) > 4 else 'air'
 fields = sys.argv[5:] or ['U', 'T', 'p_rgh', 'w', 'k', 'epsilon', 'nut', 'rho']
 worst = 0.0
+cent = internal(os.environ['CENTRES']) if os.environ.get('CENTRES') else None
 for f in fields:
     try:
         x = field(a, ts, region, f); y = field(b, ts, region, f)
@@ -45,8 +48,13 @@ for f in fields:
         print(f'{f:8s} uniform or sizes differ'); continue
     flat = [v for r in x for v in r]
     rng = max(flat) - min(flat) or 1.0
-    d = max(abs(p - q) for r, s in zip(x, y) for p, q in zip(r, s))
+    diffs = [max(abs(p - q) for p, q in zip(r, s)) for r, s in zip(x, y)]
+    d = max(diffs)
     mean = sum(abs(p - q) for r, s in zip(x, y) for p, q in zip(r, s)) / len(flat)
     worst = max(worst, d / rng)
     print(f'{f:8s} range {min(flat):.6g}..{max(flat):.6g}  max diff {d:.3e} ({d / rng:.2e} of range)  mean diff {mean:.3e} ({mean / rng:.2e} of range)')
+    if cent and len(cent) == len(diffs):
+        i = diffs.index(d); v = lambda r: ' '.join(f'{c:.4g}' for c in r)
+        print(f'         worst cell {i} at ({v(cent[i])}): {v(x[i])} against {v(y[i])}; '
+              f'{sum(e > 0.1 * rng for e in diffs)} cells over 10% of range, {sum(e > 0.01 * rng for e in diffs)} over 1%')
 print(f'WORST {worst:.3e}')
