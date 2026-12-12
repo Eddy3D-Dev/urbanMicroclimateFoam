@@ -53,7 +53,14 @@ for (label proci = 0; proci < Pstream::nProcs(); proci++)
                     {
                         start.append(fc + 0.001*d);
                         startIndex.append(i);
-                        startAgg.append(globalNumbering.toGlobal(proci, fAgg));
+                        // The start face is on THIS rank. OpenFOAM's line takes proci, the
+                        // target's rank: a ray that touches its own bent coarse face is then
+                        // not recognised as a self-hit and the pair is dropped, which can
+                        // leave a face with no partner (singular matrix in the solver).
+                        startAgg.append
+                        (
+                            globalNumbering.toGlobal(Pstream::myProcNo(), fAgg)
+                        );
                         end.append(fc + 0.999*d);
                         label globalI = globalNumbering.toGlobal(proci, j);
                         endIndex.append(globalI);
