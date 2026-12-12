@@ -28,6 +28,21 @@ RR=air; [ -d constant/vegetation ] && RR=vegetation
 faceAgglomerate -region $RR > 19.txt 2>&1 && { [ $RR = air ] || calcLAI -region air > 20.txt 2>&1; } && viewFactorsGen -region $RR > 21.txt 2>&1 && solarRayTracingGen -region $RR > 22.txt 2>&1; echo "prep rc=$?"
 # the boundary-file edit Eddy3D's run script makes before the solver (the 12k case already has it)
 [ -n "${CASE:-}" ] && for f in $(find . -path "*polyMesh/boundary"); do sed -e '/transformType/d' -e '/matchTolerance/d' -e '/method[[:space:]]*nearest;/d' -e '/sampleMode[[:space:]]*nearestPatchFace;/d' "$f" | sed '/type[[:space:]].*mapped.*;/a\        transformType   none;' | sed '/type[[:space:]].*mapped.*;/a\        matchTolerance  0.1;' > "$f.e3d" && cat "$f.e3d" > "$f"; rm -f "$f.e3d"; done
+# PERM=1: the terrain exchanges moisture with the air (Eddy3D writes it impermeable on both sides): the
+# permeable pair of conditions, brick in both terrain layers and a moist start (pc -1e5 Pa). A dry start
+# (the case's -1e7) or one permeable layer over an impermeable one stops the SOLID solve on the CPU run
+# too ("This is going to crash (pc)!", boundary pc 1e12: no conductivity to carry the wall flux).
+# The case as it was is kept as $W/prepimp and run on the CPU after the compared runs: its w is uniform,
+# so the permeable wall is also the first case in which the w equation has a gradient to solve.
+# Ahead of CONV, so a converged start is this case's own (with CONV=2 the air's w gradient included).
+if [ "${PERM:-0}" = 1 ]; then
+    cp -r $W/prep $W/prepimp
+    sed -i -E 's/uniform -[17]e\+?0?7;/uniform -1e5;/' $W/prep/0/terrain/pc; echo "pc entries set moist: $(grep -c 'uniform -1e5;' $W/prep/0/terrain/pc)"
+    foamDictionary $W/prep/0/air/w -entry boundaryField/terrain/type -set "compressible::CFDHAMfluidMoistureCoupledMixed" > /dev/null
+    foamDictionary $W/prep/0/terrain/pc -entry boundaryField/terrain_to_air/type -set "compressible::CFDHAMsolidMoistureCoupledMixed" > /dev/null
+    sed -i 's/buildingMaterialModel[[:space:]]*Impermeable;/buildingMaterialModel Hamstad5Brick;/' $W/prep/constant/terrain/transportProperties
+    grep -hE "CFDHAM.*Moisture" $W/prep/0/air/w $W/prep/0/terrain/pc | tr -s ' '; grep -E "name|buildingMaterialModel" $W/prep/constant/terrain/transportProperties | tr -s ' ' | paste -sd' ' -
+fi
 # CONV=1: start both from the CPU's converged air solution, so one iteration shows each side's
 # own imbalance at a quiet state instead of a start-up transient
 # CONV=2: the air fields only, so the walls keep the temperature that air solution was converged against
@@ -104,6 +119,12 @@ for n in ${ITERS:-1 100}; do
     grep -E "Solving for (Ux|Uy|Uz|e|p_rgh|w|k|epsilon)," $W/cpu$n/log.txt | head -8 | cut -c1-110
     grep -E "Solving for (Ux|Uy|Uz|e|p_rgh|w|k|epsilon)," $W/gpu$n/log.txt | head -8 | cut -c1-110
 done
+if [ "${PERM:-0}" = 1 ]; then
+    n=$(echo ${ITERS:-1 100} | awk '{print $NF}'); run imp$n 0 $n $W/prepimp
+    echo "--- $n iteration(s): terrain region, GPU vs CPU"; python3 $R/umf-src2/ice/compare_fields.py $W/cpu$n $W/gpu$n 3600 terrain Ts pc ws
+    echo "--- $n iteration(s): CPU with the impermeable terrain vs CPU with the permeable one (has to differ)"
+    python3 $R/umf-src2/ice/compare_fields.py $W/imp$n $W/cpu$n 3600 air w T U
+fi
 # CTL=1: the CPU against itself with symGaussSeidel in place of PBiCGStab, to the last ITERS count: the
 # spread of the case at its own convergence criteria, which a GPU difference has to be read against
 if [ "${CTL:-0}" = 1 ]; then

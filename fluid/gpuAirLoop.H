@@ -143,10 +143,15 @@ class gpuAirLoop
             return t == "kqRWallFunction" ? GS_WALL_FUNCTION : GS_ZERO_GRADIENT;
         }
         if (t == "epsilonWallFunction") return GS_WALL_FUNCTION;
+        // The two coupled wall conditions are fixed values on the air side: the solid's surface
+        // temperature, and the humidity ratio over a permeable wall, 0.62198 pv(Ts, pc)/p.  The solid
+        // fields stand still during the air loop; p moves by pascals in 1e5, and the value is taken
+        // again at every solve() (every gpuSourceInterval iterations)
         if
         (
             t == "fixedValue" || t == "uniformFixedValue"
          || t == "compressible::CFDHAMfluidTemperatureCoupledMixed"
+         || t == "compressible::CFDHAMfluidMoistureCoupledMixed"
         )
         {
             return GS_FIXED_VALUE;
