@@ -467,8 +467,6 @@ void Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::findLine
         // Do any local queries
         // ~~~~~~~~~~~~~~~~~~~~
 
-        label nLocal = 0;
-
         forAll(start, i)
         {
             if (isLocal(procBb_[Pstream::myProcNo()], start[i], end[i]))
@@ -486,18 +484,16 @@ void Foam::searchableSurfaces::distributedTriSurfaceMeshBugFix::findLine
                 {
                     info[i].setIndex(triIndexer.toGlobal(info[i].index()));
                 }
-                nLocal++;
             }
         }
 
 
-        if
-        (
-            returnReduce(nLocal, sumOp<label>())
-          < returnReduce(start.size(), sumOp<label>())
-        )
+        // Always ask the other ranks, also when every segment is local. OpenFOAM skips
+        // this step then, which is only right if a rank holds every triangle inside its
+        // own box. Frozen, a rank holds its own triangles only, and another rank's box
+        // can lie inside this one's (two ranks: an inner block in an outer shell).
         {
-            // Not all can be resolved locally. Build segments and map,
+            // Build segments and map,
             // send over segments, do intersections, send back and merge.
 
 
