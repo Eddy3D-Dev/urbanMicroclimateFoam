@@ -108,6 +108,10 @@ using namespace Foam;
 
 int main(int argc, char *argv[])
 {
+    // -gpuAir: the air loop has to run on the GPU.  A build without that loop does not know the
+    // option and stops at once ("Invalid option"); this one stops when the loop does not take the case, where
+    // SIMPLE { gpu yes; } alone falls back to the CPU loop.
+    argList::addBoolOption("gpuAir", "run the air loop on the GPU, and stop if it cannot");
     #include "setRootCase.H"
     #include "createTime.H"
     Foam::libs.open("libporousCompressibleRASModels.so");

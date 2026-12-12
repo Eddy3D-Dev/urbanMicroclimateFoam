@@ -4,9 +4,11 @@ runTime.setTime(runTime.value(),1);
 TimeState pts(runTime); //store time state
 
 // The whole loop on the GPU when the case asks for it and the library takes
-// it; a refusal is printed once and the loop below runs instead
+// it; a refusal is printed once and the loop below runs instead, unless
+// -gpuAir was given: then a refusal stops the run
 bool gpuAirDone = false;
-if (gpuAirLoop::wanted(mesh) && !gpuAirRefused[i])
+const bool gpuAirRequired = args.optionFound("gpuAir");
+if ((gpuAirLoop::wanted(mesh) || gpuAirRequired) && !gpuAirRefused[i])
 {
     thermo.T().correctBoundaryConditions();
     turb.predict();
@@ -20,6 +22,13 @@ if (gpuAirLoop::wanted(mesh) && !gpuAirRefused[i])
     }
     catch (const std::string& why)
     {
+        if (gpuAirRequired)
+        {
+            FatalErrorInFunction
+                << "GPU air loop not used for region " << mesh.name() << ": " << why.c_str() << nl
+                << "    -gpuAir was given, so the air loop does not fall back to the CPU."
+                << exit(FatalError);
+        }
         gpuAirRefused[i] = true;
         Info<< "GPU air loop not used for region " << mesh.name() << ": "
             << why.c_str() << nl << "Running the air loop on the CPU." << endl;

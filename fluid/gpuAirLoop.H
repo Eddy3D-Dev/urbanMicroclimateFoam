@@ -13,7 +13,8 @@
   std::string naming the reason, and the caller runs the loop on the CPU.
 
   Switch: SIMPLE { gpu yes; } in the region's fvSolution, or the environment
-  variable UMF_GPU_AIR=1 (0 overrides the dictionary).
+  variable UMF_GPU_AIR=1 (0 overrides the dictionary).  The option -gpuAir
+  of urbanMicroclimateFoam asks for it as well and makes a refusal fatal.
 \*---------------------------------------------------------------------------*/
 
 #ifndef gpuAirLoop_H

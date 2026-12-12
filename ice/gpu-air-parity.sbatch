@@ -55,6 +55,32 @@ run() { # name gpu iterations [start case, default prep]
     grep -E "GPU air loop|air region solution ended|FATAL|Phase clock: air" -A2 log.txt | head -14
     grep "ExecutionTime" log.txt | tail -1
 }
+# SWITCH=1: the switch as Eddy3D writes and launches it, with nothing in the environment.
+# $R/switch-gpu.fvSolution and switch-cpu.fvSolution are system/air/fvSolution of one build-campus config
+# written twice, simulation.gpuAir true and false: they differ in "gpu yes;" / "gpu no;" alone.
+# Eddy3D launches a GPU-marked case as "urbanMicroclimateFoam -gpuAir"; the runs without the GPU library
+# show what a refusal looks like with the option (the run stops) and without it (the CPU loop runs).
+if [ "${SWITCH:-0}" = 1 ]; then
+    echo "=== switch"
+    # Hidden means off EVERY folder of the library path: the first try swapped this job's folder alone, and the
+    # solver loaded the copy in the default user folder (7700089: both "hidden" runs solved on the GPU).
+    rsync -a --exclude libgpuSimple.so $U/lib/ $W/nolib/
+    NOLIB=$W/nolib:$(echo "$LD_LIBRARY_PATH" | tr ':' '\n' | while read -r d; do [ -e "$d/libgpuSimple.so" ] || printf '%s\n' "$d"; done | paste -sd: -)
+    sw() { # name gpu|cpu "solver options" [library path]
+        rm -rf $W/$1; cp -r $W/prep $W/$1; cd $W/$1; cp $R/switch-$2.fvSolution system/air/fvSolution
+        env -u UMF_GPU_AIR LD_LIBRARY_PATH="${4:-$LD_LIBRARY_PATH}" urbanMicroclimateFoam $3 > log.txt 2>&1; echo "$1 rc=$?"
+        echo "$1: $(grep -c '^GPU:  Solving for p_rgh' log.txt) of $(grep -c 'Solving for p_rgh' log.txt) pressure solves on the GPU; $(grep -c 'air region solution ended' log.txt) air solutions ended"
+        grep -hE "GPU air loop: [0-9]+ cells|GPU air loop not used|Running the air loop|Invalid option|FOAM FATAL|was given" log.txt | sort | uniq -c | cut -c1-200 | head -6
+        [ -e 3600/air/T ] || echo "$1: no result written"
+    }
+    sw opt gpu -gpuAir; sw key gpu ""; sw off cpu ""
+    sw key-nolib gpu "" "$NOLIB"; sw opt-nolib gpu -gpuAir "$NOLIB"
+    echo "--- the key alone vs -gpuAir (one run, twice)"; python3 $R/umf-src2/ice/compare_fields.py $W/opt $W/key 3600 air U T p_rgh w k epsilon nut
+    echo "--- GPU as Eddy3D launches it vs CPU"; python3 $R/umf-src2/ice/compare_fields.py $W/off $W/opt 3600 air U T p_rgh w k epsilon nut
+    echo "--- CPU with the library hidden vs CPU with the key off"; python3 $R/umf-src2/ice/compare_fields.py $W/off $W/key-nolib 3600 air U T p_rgh w k epsilon nut
+    mkdir -p $R/switch-out; for d in opt key off key-nolib opt-nolib; do cp $W/$d/log.txt $R/switch-out/$d.log; done
+    rm -rf $W; echo "DONE umf-gpuair switch"; exit 0
+fi
 # SWEEP="10 1 ...": the GPU alone at these source-refresh intervals, to the last ITERS count, with no
 # CPU run: which intervals survive, their iterations and air-loop time; each run's fields against the
 # first run's. GS_DEBUG=1 adds the pressure solver's passes to the logs.
