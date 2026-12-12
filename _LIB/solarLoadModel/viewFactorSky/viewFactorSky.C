@@ -1164,6 +1164,8 @@ void Foam::radiationModels::viewFactorSky::calculate()
         (
            "$FOAM_CASE/0/air/cloudCover"
         );
+        // isFile() does not expand $FOAM_CASE: unexpanded, the file is never found and the sky is always clear
+        cloudCoverFile.expand();
 
         if(isFile(cloudCoverFile))
         {
