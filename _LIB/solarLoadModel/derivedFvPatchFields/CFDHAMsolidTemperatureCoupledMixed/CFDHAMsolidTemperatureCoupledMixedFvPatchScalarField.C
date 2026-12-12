@@ -27,7 +27,7 @@ License
 #include "addToRunTimeSelectionTable.H"
 #include "fieldMapper.H"
 #include "volFields.H"
-#include "mappedPatchBase.H" //v12: needed for vegetation→air mapping via polyPatch mapper
+#include "nearestPatchField.H" //v12: nearest vegetation patch face, replaces ad-hoc mappedPatchBase
 #include "mappedFvPatchBaseBase.H" //v12: for solid↔air fvPatch mapper
 #include "fixedValueFvPatchFields.H"
 #include "Function1.H"
@@ -355,26 +355,15 @@ void CFDHAMsolidTemperatureCoupledMixedFvPatchScalarField::updateCoeffs()
             const fvPatch& vegiNbrPatch =
                 refCast<const fvMesh>(vegiMesh).boundary()[patchi];
 
-            dictionary directMapperDict;
-            directMapperDict.add("neighbourRegion", vegiRegion);
-            directMapperDict.add("neighbourPatch", nbrPatchName);
-            directMapperDict.add("matchTolerance", 0.1); // Eddy3D: 0.1 not 0.05 - real urban solid/veg pairs sit ~2% of scale apart, keep the margin
-            const mappedPatchBase directMapper
-            (
-                patch().poly(),
-                directMapperDict,
-                mappedPatchBase::transformType::none
-            );
-
             if (qrNbrName_ != "none")
             {
                 scalarField qrVeg = vegiNbrPatch.lookupPatchField<volScalarField, scalar>(qrNbrName_);
-                qrNbr = directMapper.fromNeighbour(qrVeg)();
+                qrNbr = nearestPatchField(patch().Cf(), vegiNbrPatch.Cf(), qrVeg)();
             }
             if (qsNbrName_ != "none")
             {
                 scalarField qsVeg = vegiNbrPatch.lookupPatchField<volScalarField, scalar>(qsNbrName_);
-                qsNbr = directMapper.fromNeighbour(qsVeg)();
+                qsNbr = nearestPatchField(patch().Cf(), vegiNbrPatch.Cf(), qsVeg)();
             }
             timeOfLastRadUpdate = time.value();
         }
