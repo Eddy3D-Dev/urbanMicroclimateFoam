@@ -94,12 +94,12 @@ void Foam::grass::simpleGrass::initialise()
 
 Foam::scalarField Foam::grass::simpleGrass::calc_pvsat(const scalarField& T_)
 {
-     scalarField pvsat_ = exp( - 5.8002206e3/T_ // saturated vapor pressure pws - ASHRAE 1.2
+     scalarField pvsat_(exp( - 5.8002206e3/T_ // saturated vapor pressure pws - ASHRAE 1.2
             + 1.3914993
             - 4.8640239e-2*T_
             + 4.1764768e-5*pow(T_,2)
             - 1.4452093e-8*pow(T_,3)
-            + 6.5459673*log(T_) );
+            + 6.5459673*log(T_) ));
      return pvsat_;
 }
 
@@ -209,9 +209,9 @@ void Foam::grass::simpleGrass::calculate
         const fvPatch& thisPatch = mesh_.boundary()[patchID];
 
         const labelUList& patchInternalLabels = thisPatch.faceCells();
-        scalarField Tg = thisPatch.patchInternalField(Tg_);
-        scalarField Tc = thisPatch.patchInternalField(T_);
-        scalarField wc = thisPatch.patchInternalField(w_);        
+        scalarField Tg(thisPatch.patchInternalField(Tg_));
+        scalarField Tc(thisPatch.patchInternalField(T_));
+        scalarField wc(thisPatch.patchInternalField(w_));        
         scalarField deltaCoeffs = thisPatch.deltaCoeffs();
 
         scalarField Ts = thisPatch.lookupPatchField<volScalarField, scalar>("T");
@@ -266,20 +266,20 @@ void Foam::grass::simpleGrass::calculate
 
         if(ra < 0) //calculate ra if it is not given in grassProperties
         {
-            vectorField Uc = thisPatch.patchInternalField(U_);
+            vectorField Uc(thisPatch.patchInternalField(U_));
             scalar C_ = 131.035; // proportionality factor
-            scalarField magU = mag(Uc);
+            scalarField magU(mag(Uc));
             magU = max(magU, SMALL);
             ra_ = C_*pow(l_/magU, 0.5); //aerodynamic resistance
         }    
 
-        scalarField h_ch = (2*rhoa*cpa)/ra_; //convective heat transfer coefficient
-        scalarField h_cm = (rhoa*Ra)/(p_*Rv*(ra_+rs)); //convective mass transfer coefficient
+        scalarField h_ch((2*rhoa*cpa)/ra_); //convective heat transfer coefficient
+        scalarField h_cm((rhoa*Ra)/(p_*Rv*(ra_+rs))); //convective mass transfer coefficient
 
         //scalarField wsat = 0.621945*(pvsat/(p_-pvsat)); // saturated specific humidity, ASHRAE 1, eq.23
-        scalarField pv = p_ * wc / (Ra/Rv + wc); // vapour pressure
+        scalarField pv(p_ * wc / (Ra/Rv + wc)); // vapour pressure
 
-        scalarField Qs_abs = qs*(1-exp(-beta_*LAI_)+albedoSoil_*exp(-beta_*LAI_));
+        scalarField Qs_abs(qs*(1-exp(-beta_*LAI_)+albedoSoil_*exp(-beta_*LAI_)));
 
         scalarField E(scalarField(Qs_abs.size(),0.0));
 
@@ -297,12 +297,12 @@ void Foam::grass::simpleGrass::calculate
             //no transpiration at night when Qs_abs is not >0
 
             scalar lambda = 2500000; // latent heat of vaporization of water J/kg
-            scalarField Qlat = lambda*E*LAI_; //latent heat flux
+            scalarField Qlat(lambda*E*LAI_); //latent heat flux
 
             scalarField Qr2surrounding = qr;
-            scalarField Qr2substrate = 6*(Ts-Tg); //thermal radiation between grass and surface - Malys et al 2014
+            scalarField Qr2substrate(6*(Ts-Tg)); //thermal radiation between grass and surface - Malys et al 2014
 
-            scalarField Tg_new = Tc + (Qr2surrounding + Qr2substrate + Qs_abs - Qlat)/ (h_ch*LAI_);
+            scalarField Tg_new(Tc + (Qr2surrounding + Qr2substrate + Qs_abs - Qlat)/ (h_ch*LAI_));
 
             scalar Tg_min = 250.0;
             scalar Tg_max = 400.0;
@@ -341,7 +341,7 @@ void Foam::grass::simpleGrass::calculate
             {
                 if(debug_)
                 {
-                    scalarField Qsen = h_ch*(Tc-Tg)*LAI_;
+                    scalarField Qsen(h_ch*(Tc-Tg)*LAI_);
                     Info << " Qs_abs: " << gSum(thisPatch.magSf()*Qs_abs)/gSum(thisPatch.magSf()) << endl;
                     Info << " Qlat: " << gSum(thisPatch.magSf()*-Qlat)/gSum(thisPatch.magSf()) << endl;
                     Info << " Qsen: " << gSum(thisPatch.magSf()*Qsen)/gSum(thisPatch.magSf()) << endl;

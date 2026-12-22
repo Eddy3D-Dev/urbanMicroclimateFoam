@@ -206,7 +206,7 @@ void CFDHAMsolidTemperatureTransferCoeffFvPatchScalarField::updateCoeffs()
     tmp<scalarField> wcNbr = mapper.fromNeighbour(nbrFieldw.patchInternalField());
     scalarField wNbr_local = nbrPatch.lookupPatchField<volScalarField, scalar>("w");
     scalarField rhoNbr_local = nbrPatch.lookupPatchField<volScalarField, scalar>("rho");
-    scalarField pv_o_local = wNbr_local*1e5/(0.621945*rhoNbr_local);
+    scalarField pv_o_local(wNbr_local*1e5/(0.621945*rhoNbr_local));
     tmp<scalarField> wNbr = mapper.fromNeighbour(wNbr_local);
     tmp<scalarField> rhoNbr = mapper.fromNeighbour(rhoNbr_local);
     tmp<scalarField> pv_o = mapper.fromNeighbour(pv_o_local);
@@ -253,8 +253,8 @@ void CFDHAMsolidTemperatureTransferCoeffFvPatchScalarField::updateCoeffs()
     scalar TambValue_ = TambValue.value(time.value());
     //scalarField q_conv = hcoeff_*(TambValue_-Tp);
 
-    scalarField pvsat_s = exp(6.58094e1-7.06627e3/Tp-5.976*log(Tp));
-    scalarField pv_s = pvsat_s*exp((pc)/(rhol*Rv*Tp));
+    scalarField pvsat_s(exp(6.58094e1-7.06627e3/Tp-5.976*log(Tp)));
+    scalarField pv_s(pvsat_s*exp((pc)/(rhol*Rv*Tp)));
 
     dictionary pv_oValueIO;
     pv_oValueIO.add("type", "table");
@@ -270,8 +270,8 @@ void CFDHAMsolidTemperatureTransferCoeffFvPatchScalarField::updateCoeffs()
         pv_oValueIO
     );
     scalar pv_oValue_ = pv_oValue.value(time.value());
-    scalarField g_conv = betacoeff_*(pv_oValue_-pv_s);
-    scalarField LE = (cap_v*(Tp-Tref)+L_v)*g_conv;//Latent and sensible heat transfer due to vapor exchange   */
+    scalarField g_conv(betacoeff_*(pv_oValue_-pv_s));
+    scalarField LE((cap_v*(Tp-Tref)+L_v)*g_conv);//Latent and sensible heat transfer due to vapor exchange   */
 
     scalarField K_v(Tp.size(), 0.0);
         K_v = patch().lookupPatchField<volScalarField, scalar>("K_v");
@@ -280,7 +280,7 @@ void CFDHAMsolidTemperatureTransferCoeffFvPatchScalarField::updateCoeffs()
 
     tmp<scalarField> gcrNbr = mapper.fromNeighbour(nbrPatch.lookupPatchField<volScalarField, scalar>("gcr"));
 
-    scalarField gl = ((gcrNbr()*rhol)/(3600*1000));
+    scalarField gl(((gcrNbr()*rhol)/(3600*1000)));
 
     // Set rain temperature //////////////////////////////////////////////////
     //label timestep = ceil( (time.value()/3600)-1E-6 ); timestep = timestep%24;
@@ -491,22 +491,22 @@ void CFDHAMsolidTemperatureTransferCoeffFvPatchScalarField::updateCoeffs()
     //-- Gravity-enthalpy flux --//
     //lookup gravity vector
     uniformDimensionedVectorField g = db().lookupObject<uniformDimensionedVectorField>("g");
-    scalarField gn = g.value() & patch().nf();
+    scalarField gn(g.value() & patch().nf());
 
-    scalarField phiG = Krel*rhol*gn;
-    scalarField phiGT = (cap_l*(Tp-Tref))*phiG;
+    scalarField phiG(Krel*rhol*gn);
+    scalarField phiGT((cap_l*(Tp-Tref))*phiG);
 
     // term with capillary moisture gradient:
-    scalarField X = ((cap_l*(Tp-Tref)*Krel)+(cap_v*(Tp-Tref)+L_v)*K_v)*fieldpc.snGrad();
+    scalarField X(((cap_l*(Tp-Tref)*Krel)+(cap_v*(Tp-Tref)+L_v)*K_v)*fieldpc.snGrad());
     // moisture flux term with temperature gradient:
-    scalarField Xmoist = K_pt*fieldTs.snGrad();
+    scalarField Xmoist(K_pt*fieldTs.snGrad());
     //////////////////////////////////
 
     scalarField CR(Tp.size(), 0.0);
     if(gMax(gl) > 0)
     {
         //scalarField g_cond = (Krel+K_v)*fieldpc.snGrad();
-        scalarField g_cond = (Krel+K_v)*(-10.0-fieldpc.patchInternalField())*patch().deltaCoeffs();
+        scalarField g_cond((Krel+K_v)*(-10.0-fieldpc.patchInternalField())*patch().deltaCoeffs());
         forAll(CR,faceI)
         {
             scalar rainFlux = 0;
@@ -536,7 +536,7 @@ void CFDHAMsolidTemperatureTransferCoeffFvPatchScalarField::updateCoeffs()
     }
     else
     {
-        scalarField q_ext = LE + qrNbr + qsNbr + CR + phiGT -X;
+        scalarField q_ext(LE + qrNbr + qsNbr + CR + phiGT -X);
         refValue() = TambValue_ + q_ext / hcoeff_;
         refGrad() = 0;
 
