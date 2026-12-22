@@ -191,7 +191,7 @@ void CFDHAMsolidTemperatureCoupledMixedFvPatchScalarField::updateCoeffs()
     tmp<scalarField> wcNbr = mapper.fromNeighbour(nbrFieldw.patchInternalField());
     scalarField wNbr_local = nbrPatch.lookupPatchField<volScalarField, scalar>("w");
     scalarField rhoNbr_local = nbrPatch.lookupPatchField<volScalarField, scalar>("rho");
-    scalarField pv_o_local = wNbr_local*1e5/(0.621945*rhoNbr_local);
+    scalarField pv_o_local(wNbr_local*1e5/(0.621945*rhoNbr_local));
     tmp<scalarField> wNbr = mapper.fromNeighbour(wNbr_local);
     tmp<scalarField> rhoNbr = mapper.fromNeighbour(rhoNbr_local);
     tmp<scalarField> pv_o = mapper.fromNeighbour(pv_o_local); 
@@ -220,13 +220,13 @@ void CFDHAMsolidTemperatureCoupledMixedFvPatchScalarField::updateCoeffs()
     tmp<scalarField> alphatNbr = mapper.fromNeighbour(nbrPatch.lookupPatchField<volScalarField, scalar>("alphat"));
     tmp<scalarField> nutNbr = mapper.fromNeighbour(nbrPatch.lookupPatchField<volScalarField, scalar>("nut")); 
     
-    scalarField q_conv = (muair/Pr + alphatNbr())*cp*(TcNbr()-Tp)*deltaCoeff_(); 
+    scalarField q_conv((muair/Pr + alphatNbr())*cp*(TcNbr()-Tp)*deltaCoeff_()); 
             
-    scalarField pvsat_s = exp(6.58094e1-7.06627e3/Tp-5.976*log(Tp));
-    scalarField pv_s = pvsat_s*exp((pc)/(rhol*Rv*Tp));
+    scalarField pvsat_s(exp(6.58094e1-7.06627e3/Tp-5.976*log(Tp)));
+    scalarField pv_s(pvsat_s*exp((pc)/(rhol*Rv*Tp)));
     
-    scalarField g_conv = rhoNbr()*(Dm + nutNbr()/Sct) * (wcNbr()-(0.62198*pv_s/1e5)) *deltaCoeff_(); 
-    scalarField LE = (cap_v*(Tp-Tref)+L_v)*g_conv;//Latent and sensible heat transfer due to vapor exchange   */
+    scalarField g_conv(rhoNbr()*(Dm + nutNbr()/Sct) * (wcNbr()-(0.62198*pv_s/1e5)) *deltaCoeff_()); 
+    scalarField LE((cap_v*(Tp-Tref)+L_v)*g_conv);//Latent and sensible heat transfer due to vapor exchange   */
 
     scalarField K_v(Tp.size(), 0.0);
         K_v = patch().lookupPatchField<volScalarField, scalar>("K_v");  
@@ -235,7 +235,7 @@ void CFDHAMsolidTemperatureCoupledMixedFvPatchScalarField::updateCoeffs()
 
     tmp<scalarField> gcrNbr = mapper.fromNeighbour(nbrPatch.lookupPatchField<volScalarField, scalar>("gcr")); 
 
-    scalarField gl = ((gcrNbr()*rhol)/(3600*1000));
+    scalarField gl(((gcrNbr()*rhol)/(3600*1000)));
 
     // Set rain temperature //////////////////////////////////////////////////
     Time& time = const_cast<Time&>(nbrMesh.time());
@@ -441,22 +441,22 @@ void CFDHAMsolidTemperatureCoupledMixedFvPatchScalarField::updateCoeffs()
     //-- Gravity-enthalpy flux --//
     //lookup gravity vector
     uniformDimensionedVectorField g = db().lookupObject<uniformDimensionedVectorField>("g");
-    scalarField gn = g.value() & patch().nf();
+    scalarField gn(g.value() & patch().nf());
 
-    scalarField phiG = Krel*rhol*gn;
-    scalarField phiGT = (cap_l*(Tp-Tref))*phiG;
+    scalarField phiG(Krel*rhol*gn);
+    scalarField phiGT((cap_l*(Tp-Tref))*phiG);
 
     // term with capillary moisture gradient:                          
-    scalarField X = ((cap_l*(Tp-Tref)*Krel)+(cap_v*(Tp-Tref)+L_v)*K_v)*fieldpc.snGrad();
+    scalarField X(((cap_l*(Tp-Tref)*Krel)+(cap_v*(Tp-Tref)+L_v)*K_v)*fieldpc.snGrad());
     // moisture flux term with temperature gradient:               
-    scalarField Xmoist = K_pt*fieldTs.snGrad();    
+    scalarField Xmoist(K_pt*fieldTs.snGrad());    
     //////////////////////////////////  
 
     scalarField CR(Tp.size(), 0.0);
     if(gMax(gl) > 0)
     {
         //scalarField g_cond = (Krel+K_v)*fieldpc.snGrad();
-        scalarField g_cond = (Krel+K_v)*(-10.0-fieldpc.patchInternalField())*patch().deltaCoeffs();       
+        scalarField g_cond((Krel+K_v)*(-10.0-fieldpc.patchInternalField())*patch().deltaCoeffs());       
         forAll(CR,faceI)
         {
             scalar rainFlux = 0;
@@ -475,7 +475,7 @@ void CFDHAMsolidTemperatureCoupledMixedFvPatchScalarField::updateCoeffs()
 
     if(fieldpc.type() == "compressible::CFDHAMsolidMoistureCoupledImpermeable")
     {
-        scalarField h_ = (muair/Pr + alphatNbr) * cp * deltaCoeff_;
+        scalarField h_((muair/Pr + alphatNbr) * cp * deltaCoeff_);
         refValue() = TcNbr + (qrNbr + qsNbr) / h_;
         refGrad() = 0;
 
@@ -489,8 +489,8 @@ void CFDHAMsolidTemperatureCoupledMixedFvPatchScalarField::updateCoeffs()
     else
     {
   
-        scalarField h_ = (muair/Pr + alphatNbr) * cp * deltaCoeff_;
-        scalarField q_ext = LE + qrNbr + qsNbr + CR + phiGT -X;
+        scalarField h_((muair/Pr + alphatNbr) * cp * deltaCoeff_);
+        scalarField q_ext(LE + qrNbr + qsNbr + CR + phiGT -X);
         refValue() = TcNbr + q_ext / h_;
         refGrad() = 0;
 

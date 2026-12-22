@@ -510,8 +510,8 @@ int main(int argc, char *argv[])
         dimless,
         sunPosVectorIO
     );
-    scalarField sunPosVector_x = sunPosVector.x();
-    vectorField sunPosVector_y = sunPosVector.y();
+    scalarField sunPosVector_x(sunPosVector.x());
+    vectorField sunPosVector_y(sunPosVector.y());
 
     scalarListIOList divqrswList
     (
@@ -544,7 +544,7 @@ int main(int argc, char *argv[])
         dimless,
         IDNIO
     );
-    scalarField IDN_y = IDN.y();
+    scalarField IDN_y(IDN.y());
 
     IOdictionary vegetationProperties
     (
@@ -676,7 +676,7 @@ int main(int argc, char *argv[])
             // Calculated in the rotated coordinate system
 
             // Mesh cell centers (rotated coordinate system)
-            pointField pmeshCRot = transform(T,pmeshC);
+            pointField pmeshCRot(transform(T,pmeshC));
             // Minimum point
             point pmeshMinRot = gMin(pmeshCRot);
             ////// Calculate BBOX of rotated vegetation

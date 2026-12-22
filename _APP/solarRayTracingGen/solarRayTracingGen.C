@@ -242,9 +242,9 @@ int main(int argc, char *argv[])
         IdifIO
     );
     
-    vectorField sunPosVector_y = sunPosVector.y();
-    scalarField IDN_y = IDN.y();
-    scalarField Idif_y = Idif.y();
+    vectorField sunPosVector_y(sunPosVector.y());
+    scalarField IDN_y(IDN.y());
+    scalarField Idif_y(Idif.y());
 
     const label debug = viewFactorDict.lookupOrDefault<label>("debug", 0);
 

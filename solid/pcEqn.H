@@ -6,14 +6,14 @@ dimensionedScalar rhol
    scalar(1000)
 );
 
-surfaceScalarField phiG =  (fvc::interpolate(Krel,"Krel")*rhol*g) & mesh.Sf();
+surfaceScalarField phiG( (fvc::interpolate(Krel,"Krel")*rhol*g) & mesh.Sf());
 
 
 if(pcEqnForm == "mixed")
 {
     //using mixed form for moisture equation - see suGWFoam
     dimensionedScalar rDeltaT = 1.0/runTime.deltaT();
-    volScalarField pc_ss = rDeltaT*(ws_old - ws_n); //additional source term appearing due to dw/dt
+    volScalarField pc_ss(rDeltaT*(ws_old - ws_n)); //additional source term appearing due to dw/dt
 
     pc.oldTimeRef() = pc_n; //Tricking OpenFOAM to use pc value from previous Picard iteration
 
