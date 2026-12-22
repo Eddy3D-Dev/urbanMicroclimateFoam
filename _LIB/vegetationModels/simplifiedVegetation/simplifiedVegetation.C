@@ -350,7 +350,7 @@ void Foam::vegetation::simplifiedVegetation::radiation()
     // look for the correct range    
     label lo = 0;
     label hi = 0;
-    scalarField sunPosVector_x = sunPosVector.x();
+    scalarField sunPosVector_x(sunPosVector.x());
     forAll(sunPosVector_x, i)
     {
         if (time.value() >= sunPosVector_x[i])

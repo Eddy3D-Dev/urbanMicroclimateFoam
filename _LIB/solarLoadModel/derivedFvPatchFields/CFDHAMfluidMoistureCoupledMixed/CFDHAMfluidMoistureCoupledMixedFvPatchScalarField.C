@@ -154,9 +154,9 @@ void CFDHAMfluidMoistureCoupledMixedFvPatchScalarField::updateCoeffs()
         rhoair = patch().lookupPatchField<volScalarField, scalar>("rho");            
 
     scalar rhol=1.0e3; scalar Rv=8.31451*1000/(18.01534);
-    scalarField pvsat_s = exp(6.58094e1-7.06627e3/TNbr()-5.976*log(TNbr()));
+    scalarField pvsat_s(exp(6.58094e1-7.06627e3/TNbr()-5.976*log(TNbr())));
 
-    scalarField pv_s = pvsat_s*exp((pcNbr())/(rhol*Rv*TNbr()));
+    scalarField pv_s(pvsat_s*exp((pcNbr())/(rhol*Rv*TNbr())));
 
     valueFraction() = 1.0;
     refValue() = 0.62198*pv_s/p;

@@ -53,12 +53,12 @@ Foam::scalarField Foam::grass::simpleWater::saturationPressure
     const scalarField& temperature
 ) const
 {
-    return exp
+    return scalarField(exp
     (
         -5.8002206e3/temperature + 1.3914993
       - 4.8640239e-2*temperature + 4.1764768e-5*pow(temperature, 2)
       - 1.4452093e-8*pow(temperature, 3) + 6.5459673*log(temperature)
-    );
+    ));
 }
 
 Foam::grass::simpleWater::simpleWater(const volScalarField& T)
@@ -116,14 +116,14 @@ void Foam::grass::simpleWater::calculate
         const label patchId = selectedPatches_[patchi];
         const fvPatch& patch = mesh_.boundary()[patchId];
         const labelUList& cells = patch.faceCells();
-        const scalarField airT = patch.patchInternalField(T);
-        const scalarField airW = patch.patchInternalField(w);
-        const vectorField airU = patch.patchInternalField(U);
+        const scalarField airT(patch.patchInternalField(T));
+        const scalarField airW(patch.patchInternalField(w));
+        const vectorField airU(patch.patchInternalField(U));
         scalarField qs(patch.size(), 0.0); if (mesh_.foundObject<volScalarField>("qs")) qs = patch.lookupPatchField<volScalarField, scalar>("qs");
         scalarField qr(patch.size(), 0.0); if (mesh_.foundObject<volScalarField>("qr")) qr = patch.lookupPatchField<volScalarField, scalar>("qr");
         const scalarField delta = patch.deltaCoeffs();
-        const vectorField normals = patch.nf();
-        scalarField waterT = patch.patchInternalField(Tw_);
+        const vectorField normals(patch.nf());
+        scalarField waterT(patch.patchInternalField(Tw_));
 
         scalarField ra(patch.size(), aerodynamicResistance_);
         if (aerodynamicResistance_ < 0)
@@ -132,20 +132,20 @@ void Foam::grass::simpleWater::calculate
             ra = 100.0/max(mag(airU), scalarField(patch.size(), 0.2));
         }
 
-        const scalarField h = rhoAir_*cpAir_/ra;
-        const scalarField hm = rhoAir_*Ra_/(p_*Rv_*ra);
-        const scalarField pvAir = p_*airW/(Ra_/Rv_ + airW);
+        const scalarField h(rhoAir_*cpAir_/ra);
+        const scalarField hm(rhoAir_*Ra_/(p_*Rv_*ra));
+        const scalarField pvAir(p_*airW/(Ra_/Rv_ + airW));
         const scalarField pvSat = saturationPressure(waterT);
-        const scalarField evaporation = max(hm*(pvSat - pvAir), scalarField(patch.size(), 0.0));
-        const scalarField sensible = h*(waterT - airT);
+        const scalarField evaporation(max(hm*(pvSat - pvAir), scalarField(patch.size(), 0.0)));
+        const scalarField sensible(h*(waterT - airT));
         // qr is the solar-load model's signed long-wave balance at the patch,
         // not raw incident irradiance. Applying Stefan-Boltzmann here would count
         // the surface emission twice.
-        const scalarField netLongwave = emissivity_*qr;
-        const scalarField netShortwave = (1.0 - albedo_)*qs;
-        const scalarField net = netShortwave + netLongwave - sensible - latentHeat*evaporation;
+        const scalarField netLongwave(emissivity_*qr);
+        const scalarField netShortwave((1.0 - albedo_)*qs);
+        const scalarField net(netShortwave + netLongwave - sensible - latentHeat*evaporation);
         const scalar storage = max(density_*heatCapacity_*depth_, SMALL);
-        scalarField updated = waterT + dt*net/storage;
+        scalarField updated(waterT + dt*net/storage);
         updated = min(max(updated, minTemperature_), maxTemperature_);
         waterT = (1.0 - relax_)*waterT + relax_*updated;
 

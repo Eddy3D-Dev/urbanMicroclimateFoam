@@ -3,10 +3,10 @@ dimensionedScalar cap_v("cap_v",dimensionSet(0,2,-2,-1,0,0,0),scalar(1880));
 dimensionedScalar Tref("Tref",dimensionSet(0,0,0,1,0,0,0),scalar(273.15));
 dimensionedScalar L_v("L_v",dimensionSet(0,2,-2,0,0,0,0), 2.5e6);//   +(cap_l.value()-cap_v.value())*Tref.value());
 
-volScalarField C_t = rho_m*cap_m + ws*cap_l;
+volScalarField C_t(rho_m*cap_m + ws*cap_l);
 
 // enthalpy-gravity flux
-surfaceScalarField phiGT = (cap_l*fvc::interpolate(Ts-Tref)*fvc::interpolate(Krel,"Krel")*rhol*g) & mesh.Sf();
+surfaceScalarField phiGT((cap_l*fvc::interpolate(Ts-Tref)*fvc::interpolate(Krel,"Krel")*rhol*g) & mesh.Sf());
 
 if (gpuSol.set(i))
 {
@@ -29,9 +29,9 @@ if (gpuSol.set(i))
 else if(pcEqnForm == "mixed")
 {
    dimensionedScalar rDeltaT = 1.0/runTime.deltaT();
-   volScalarField Ts_sn = Ts_n*(rho_m*cap_m + ws*cap_l);
-   volScalarField Ts_st = Ts_old*(rho_m*cap_m + ws*cap_l);
-   volScalarField Ts_ss = rDeltaT*(Ts_st - Ts_sn);
+   volScalarField Ts_sn(Ts_n*(rho_m*cap_m + ws*cap_l));
+   volScalarField Ts_st(Ts_old*(rho_m*cap_m + ws*cap_l));
+   volScalarField Ts_ss(rDeltaT*(Ts_st - Ts_sn));
 
    Ts.oldTimeRef() = Ts_n;  //using Ts from previous Picard iteration
 

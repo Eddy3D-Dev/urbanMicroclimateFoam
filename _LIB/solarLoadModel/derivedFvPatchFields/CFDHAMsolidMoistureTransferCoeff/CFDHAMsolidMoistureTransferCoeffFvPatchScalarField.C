@@ -185,12 +185,12 @@ void CFDHAMsolidMoistureTransferCoeffFvPatchScalarField::updateCoeffs()
     tmp<scalarField> wcNbr = mapper.fromNeighbour(nbrFieldw.patchInternalField());
     scalarField wNbr_local = nbrPatch.lookupPatchField<volScalarField, scalar>("w");
     scalarField rhoNbr_local = nbrPatch.lookupPatchField<volScalarField, scalar>("rho");
-    scalarField pv_o_local = wNbr_local*1e5/(0.621945*rhoNbr_local);
+    scalarField pv_o_local(wNbr_local*1e5/(0.621945*rhoNbr_local));
     tmp<scalarField> wNbr = mapper.fromNeighbour(wNbr_local);
     tmp<scalarField> rhoNbr = mapper.fromNeighbour(rhoNbr_local);
     tmp<scalarField> pv_o_nbr = mapper.fromNeighbour(pv_o_local);
-    scalarField pv_o_sat = exp(6.58094e1-7.06627e3/TNbr()-5.976*log(TNbr()));
-    scalarField pc_o=log(pv_o_nbr()/pv_o_sat)*rhol*Rv*TNbr();
+    scalarField pv_o_sat(exp(6.58094e1-7.06627e3/TNbr()-5.976*log(TNbr())));
+    scalarField pc_o(log(pv_o_nbr()/pv_o_sat)*rhol*Rv*TNbr());
 
     tmp<scalarField> gcrNbr = mapper.fromNeighbour(nbrPatch.lookupPatchField<volScalarField, scalar>("gcr"));
 
@@ -203,10 +203,10 @@ void CFDHAMsolidMoistureTransferCoeffFvPatchScalarField::updateCoeffs()
     tmp<scalarField> deltaCoeff_ = mapper.fromNeighbour(nbrPatch.deltaCoeffs());
     tmp<scalarField> nutNbr = mapper.fromNeighbour(nbrPatch.lookupPatchField<volScalarField, scalar>("nut"));
 
-    scalarField pvsat_s = exp(6.58094e1-7.06627e3/Ts-5.976*log(Ts));
-    scalarField pv_s = pvsat_s*exp((pcp)/(rhol*Rv*Ts));
+    scalarField pvsat_s(exp(6.58094e1-7.06627e3/Ts-5.976*log(Ts)));
+    scalarField pv_s(pvsat_s*exp((pcp)/(rhol*Rv*Ts)));
 
-    scalarField gl = ((gcrNbr()*rhol)/(3600*1000));
+    scalarField gl(((gcrNbr()*rhol)/(3600*1000)));
 
     Time& time = const_cast<Time&>(nbrMesh.time());
 
@@ -224,26 +224,26 @@ void CFDHAMsolidMoistureTransferCoeffFvPatchScalarField::updateCoeffs()
         pv_oValueIO
     );
     scalar pv_oValue_ = pv_oValue.value(time.value());
-    scalarField g_conv = betacoeff_*(pv_oValue_-pv_s); 
+    scalarField g_conv(betacoeff_*(pv_oValue_-pv_s)); 
     
     // term with temperature gradient:
     scalarField K_pt(pcp.size(), 0.0);
         K_pt = patch().lookupPatchField<volScalarField, scalar>("K_pt");                 
-    scalarField X = K_pt*fieldTs.snGrad();
+    scalarField X(K_pt*fieldTs.snGrad());
     //////////////////////////////////
 
     //-- Gravity flux --//
     //lookup gravity vector
     uniformDimensionedVectorField g = db().lookupObject<uniformDimensionedVectorField>("g");
-    scalarField gn = g.value() & patch().nf();
+    scalarField gn(g.value() & patch().nf());
 
-    scalarField phiG = Krel*rhol*gn;
+    scalarField phiG(Krel*rhol*gn);
     //////////////////////////////////
 
     valueFraction() = 0.0;
     if(gMax(gl) > 0)
     {
-        scalarField g_cond = (Krel+K_v)*(-10.0-fieldpc.patchInternalField())*patch().deltaCoeffs();        
+        scalarField g_cond((Krel+K_v)*(-10.0-fieldpc.patchInternalField())*patch().deltaCoeffs());        
         forAll(valueFraction(),faceI)
         {  
             //if(pcp[faceI] > -100.0 && (gl[faceI] > g_cond[faceI] - g_conv[faceI] - phiG[faceI] + X[faceI]) )    
