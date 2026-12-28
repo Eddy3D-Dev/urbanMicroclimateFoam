@@ -29,6 +29,8 @@ Vegetation model implemented by L. Manickathan, Empa, February 2017
 
 #include "simplifiedVegetation.H"
 #include "addToRunTimeSelectionTable.H"
+#include "zeroGradientFvPatchFields.H"
+#include "vegetationCoeff.H"
 
 #include "Table.H"
 
@@ -40,6 +42,15 @@ namespace Foam
     {
         defineTypeNameAndDebug(simplifiedVegetation, 0);
         addToVegetationRunTimeSelectionTables(simplifiedVegetation);
+
+        // The name a case with vegetation types selects, see vegetationCoeff.H
+        addNamedToRunTimeSelectionTable
+        (
+            vegetationModel,
+            simplifiedVegetation,
+            T,
+            simplifiedVegetationTypes
+        );
     }
 }
 
@@ -89,7 +100,6 @@ Foam::vegetation::simplifiedVegetation::simplifiedVegetation
     rsMin_(coeffs_.lookup("rsMin")),
     TlMin_("TlMin", dimTemperature, SMALL),
     UMin_("UMin", dimVelocity, SMALL),
-    Cd_(coeffs_.lookupOrDefault("Cd", 0.2)),
     rhoa_(dimensionedScalar(
         "rhoa",
         dimensionSet(1, -3, 0, 0, 0, 0, 0),
@@ -113,6 +123,24 @@ Foam::vegetation::simplifiedVegetation::simplifiedVegetation
             IOobject::NO_WRITE,
             false
         )
+    ),
+    CCell_(vegetationCoeff(mesh_, coeffs_, "C", C_)),
+    lCell_(vegetationCoeff(mesh_, coeffs_, "l", l_)),
+    rsMinCell_(vegetationCoeff(mesh_, coeffs_, "rsMin", rsMin_)),
+    nEvapSidesCell_(vegetationCoeff(mesh_, coeffs_, "nEvapSides", nEvapSides_)),
+    Cd_
+    (
+        IOobject
+        (
+            "Cd",
+            mesh_.time().name(),
+            mesh_,
+            IOobject::NO_READ,
+            IOobject::NO_WRITE
+        ),
+        mesh_,
+        dimensionedScalar("Cd", dimless, 0),    // set below
+        zeroGradientFvPatchScalarField::typeName
     ),
     E_
     (
@@ -297,6 +325,13 @@ Foam::vegetation::simplifiedVegetation::simplifiedVegetation
     {
         // Bounding parameters
 		//bound(Tl_, TlMin_);
+        Cd_.primitiveFieldRef() = vegetationCoeff
+        (
+            mesh_, coeffs_, "Cd",
+            dimensionedScalar("Cd", dimless, coeffs_.lookupOrDefault<scalar>("Cd", 0.2))
+        );
+        Cd_.correctBoundaryConditions();
+
         initialise();
         Info << " Defined simplifiedVegetation model" << endl;
         
@@ -403,7 +438,7 @@ void Foam::vegetation::simplifiedVegetation::resistance(volScalarField& magU, vo
         if (LAD_[cellI] > 10*SMALL)
         {
             //Aerodynamic resistance
-            ra_[cellI] = C_.value()*pow(l_.value()/magU[cellI], 0.5);
+            ra_[cellI] = CCell_[cellI]*pow(lCell_[cellI]/magU[cellI], 0.5);
 
             // Calculate vapor pressure of air
             ev_[cellI] = p_*q[cellI]/(0.621945+q[cellI]);
@@ -446,7 +481,7 @@ void Foam::vegetation::simplifiedVegetation::resistance(volScalarField& magU, vo
             {
                 f2 = 0.4372*pow((VPD_[cellI]+1),0.204);
             }                     
-            rs_[cellI] = rsMin_.value()*f1*f2;
+            rs_[cellI] = rsMinCell_[cellI]*f1*f2;
         }
     }
     ev_.correctBoundaryConditions();
@@ -511,7 +546,7 @@ void Foam::vegetation::simplifiedVegetation::calculate(volVectorField& U, volSca
 
                 // Calculate transpiration rate
                 //no transpiration at night when solar radiation is not >0
-             	E_[cellI] = pos(Rg_[cellI]-SMALL)*nEvapSides_.value()*LAD_[cellI]*rhoa_.value()*(qsat_[cellI]-q[cellI])/max(ra_[cellI]+rs_[cellI], VSMALL);
+            E_[cellI] = pos(Rg_[cellI]-SMALL)*nEvapSidesCell_[cellI]*LAD_[cellI]*rhoa_.value()*(qsat_[cellI]-q[cellI])/max(ra_[cellI]+rs_[cellI], VSMALL);
 
                 // Calculate latent heat flux
                 Qlat_[cellI] = lambda_.value()*E_[cellI];
@@ -589,7 +624,7 @@ void Foam::vegetation::simplifiedVegetation::calculate(volVectorField& U, volSca
             qsat_[cellI] = 0.621945*(evsat_[cellI]/max(p_-evsat_[cellI], scalar(1))); // ASHRAE 1, eq.23
 
             // Calculate transpiration rate
-            E_[cellI] = pos(Rg_[cellI]-SMALL)*nEvapSides_.value()*LAD_[cellI]*rhoa_.value()*(qsat_[cellI]-q[cellI])/max(ra_[cellI]+rs_[cellI], VSMALL); // todo: implement switch for double or single side
+            E_[cellI] = pos(Rg_[cellI]-SMALL)*nEvapSidesCell_[cellI]*LAD_[cellI]*rhoa_.value()*(qsat_[cellI]-q[cellI])/max(ra_[cellI]+rs_[cellI], VSMALL); // todo: implement switch for double or single side
 
             // Calculate latent heat flux
             Qlat_[cellI] = lambda_.value()*E_[cellI];

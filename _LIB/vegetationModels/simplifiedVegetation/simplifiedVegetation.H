@@ -82,13 +82,20 @@ class simplifiedVegetation
 		dimensionedScalar rsMin_;   // minimum stomatal resistance
 		dimensionedScalar TlMin_;   // lower limit of T
 		dimensionedScalar UMin_;    // lower limit of U
-                scalar Cd_;
 		dimensionedScalar rhoa_;    // denisty of air
 		dimensionedScalar cpa_;     // specific heat of air at constant pressure
 		dimensionedScalar lambda_;  // latent heat of vaporization
 
 
 		scalarListIOList divqrsw;
+		// -----------------------------------------------
+		// Coefficients per cell: the values above, or those of the
+		// vegetation type the cell belongs to
+		scalarField CCell_;
+		scalarField lCell_;
+		scalarField rsMinCell_;
+		scalarField nEvapSidesCell_;
+		volScalarField Cd_;     // leaf drag coefficient
 		// -----------------------------------------------
 		// Model fields
 		volScalarField E_;      // transpiration rate
