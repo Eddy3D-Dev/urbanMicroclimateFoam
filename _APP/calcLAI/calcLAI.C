@@ -63,6 +63,7 @@ Description
 #include "IOdictionary.H"
 #include "fixedValueFvPatchFields.H"
 #include "zeroGradientFvPatchFields.H"
+#include "vegetationCoeff.H"
 #include "wallFvPatch.H"
 #include "uniformDimensionedFields.H"
 #include "dimensions.H"
@@ -210,7 +211,7 @@ void calcVegBBOX
 void interpfvMeshToCartesian
 (
     const fvMesh& mesh,
-    const volScalarField &LAD,
+    const scalarField &LAD,
     point &pmin,
     point &pmax,
     scalarField &LADInterp,
@@ -559,6 +560,10 @@ int main(int argc, char *argv[])
     );
 
     word vegModel = vegetationProperties.lookup("vegetationModel");
+    if (vegModel == "simplifiedVegetationTypes")
+    {
+        vegModel = "simplifiedVegetation"; // same model and coefficients, see vegetationCoeff.H
+    }
     dictionary coeffs = vegetationProperties.subDict(vegModel + "Coeffs");
 
     #include "readGravitationalAcceleration.H"
@@ -567,6 +572,19 @@ int main(int argc, char *argv[])
     Info << "Vertical vector : " << ez << endl;
 
     scalar kc = dimensionedScalar("kc", dimless, coeffs, 0.5).value();
+
+    // Vegetation types with their own kc: the sun ray integrates kc*LAD instead
+    // of LAD, and the factor kc is 1. LAI, written by -writeFields, is then kc*LAI.
+    scalarField kcLAD(LAD.primitiveField());
+    if (coeffs.found("types"))
+    {
+        kcLAD *= vegetation::vegetationCoeff
+        (
+            mesh, coeffs, "kc", dimensionedScalar("kc", dimless, kc)
+        );
+        kc = 1;
+    }
+
     scalar minCellSizeFactor = dimensionedScalar("minCellSizeFactor", dimless, coeffs, 10).value();
 
     ////////////////////////////////////////////////////////////////////////////
@@ -608,7 +626,7 @@ int main(int argc, char *argv[])
     int nx, ny, nz;
     point dp;
 
-    interpfvMeshToCartesian(mesh, LAD, pmin, pmax, LADInterp, nx, ny, nz, dp, minCellSizeFactor);
+    interpfvMeshToCartesian(mesh, kcLAD, pmin, pmax, LADInterp, nx, ny, nz, dp, minCellSizeFactor);
 
     Info << " took " << (std::clock()-tstartStep) / (double)CLOCKS_PER_SEC
          << " second(s)."<< endl;
